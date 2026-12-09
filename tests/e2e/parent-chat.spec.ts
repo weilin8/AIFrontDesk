@@ -11,7 +11,7 @@ function conversation(question: string, response: AgentAnswer): Conversation {
 
 test("restores a pending request before sending and displays a simulated receipt", async ({ page }) => {
   let restoreAttempts = 0;
-  let releaseReply = () => { throw new Error("Reply gate was not initialized"); };
+  let releaseReply: () => void = () => { throw new Error("Reply gate was not initialized"); };
   const replyGate = new Promise<void>(resolve => { releaseReply = resolve; });
   const pending = conversation("Could staff review my request?", {
     ...responseDetails, sources: [], outcome: "staff_review_pending",
