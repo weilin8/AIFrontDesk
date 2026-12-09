@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type SubmitEvent } from "react";
-import { conversationResponse, demoSessionView, type Conversation } from "../contracts/api.ts";
+import { conversationResponse, demoSessionView, type AgentAnswer, type Conversation } from "../contracts/api.ts";
 import { StaffDesk } from "./staff-desk.tsx";
 
 async function session(request?: RequestInit) {
@@ -39,41 +39,104 @@ function SignIn({ onSignedIn }: { onSignedIn: (role: "parent" | "staff") => void
   </form>;
 }
 
+function TourReceipt({ receipt }: { receipt: Extract<AgentAnswer, { outcome: "action_completed" }>["receipt"] }) {
+  const date = new Date(receipt.startsAt);
+  let appointment: string;
+  try {
+    appointment = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "long", timeStyle: "short", timeZone: receipt.timeZone,
+    }).format(date) + ` (${receipt.timeZone})`;
+  } catch {
+    appointment = `${receipt.startsAt} (UTC)`;
+  }
+
+  return <div className="tour-receipt">
+    <strong>Simulated tour booking</strong>
+    <p><time dateTime={receipt.startsAt}>{appointment}</time></p>
+    <p>Booking reference <code>{receipt.bookingId}</code></p>
+  </div>;
+}
+
 function ChatHistory({ turns }: { turns: Conversation["turns"] }) {
   return <div className="chat-history" role="log" aria-label="Conversation">
-      {turns.map((turn, index) => <div className={turn.role} key={index}>
-        {turn.role === "parent" ? <p>{turn.message}</p> : <>
-          <p>{turn.response.message}</p>
-          {turn.response.sources.map(source => <details key={source.recordId}>
-            <summary>Source details</summary>
-            <p>{source.title} · Version {source.version} · Effective {source.effectiveFrom}</p>
-          </details>)}
-        </>}
-      </div>)}
-    </div>;
+    {turns.map((turn, index) => <div className={turn.role} key={index}>
+      {turn.role === "parent" ? <p>{turn.message}</p> : <>
+        <p>{turn.response.message}</p>
+        {turn.response.outcome === "action_completed" && <TourReceipt receipt={turn.response.receipt} />}
+        {turn.response.sources.map(source => <details key={`${source.type}:${source.recordId}:${String(source.version)}`}>
+          <summary>Source details</summary>
+          <p>{source.title} · Version {source.version} · Effective {source.effectiveFrom}</p>
+        </details>)}
+      </>}
+    </div>)}
+  </div>;
+}
+
+function useSavedConversation() {
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [restore, setRestore] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const id = sessionStorage.getItem("desk.conversation");
+      if (id) {
+        const response = await fetch(`/api/conversations/${encodeURIComponent(id)}`, { signal: controller.signal });
+        controller.signal.throwIfAborted();
+        if (response.status === 404) {
+          sessionStorage.removeItem("desk.conversation");
+          setConversation(null);
+        } else {
+          if (!response.ok) throw new Error("Conversation request failed");
+          const saved = conversationResponse.parse(await response.json());
+          controller.signal.throwIfAborted();
+          setConversation(saved);
+        }
+      }
+      setRestore("ready");
+    }
+    void load().catch(() => {
+      if (!controller.signal.aborted) setRestore("failed");
+    });
+    return () => { controller.abort(); };
+  }, [attempt]);
+
+  function retry() {
+    setRestore("loading");
+    setAttempt(previous => previous + 1);
+  }
+  return { conversation, setConversation, restore, retry };
+}
+
+function ConversationStatus({ outcome, restore, retry }: {
+  outcome: AgentAnswer["outcome"] | undefined;
+  restore: ReturnType<typeof useSavedConversation>["restore"];
+  retry: () => void;
+}) {
+  const pendingMessage = outcome === "staff_review_pending" ? "Waiting for staff review"
+    : outcome === "confirmation_required" ? "Waiting for your confirmation" : null;
+  return <>
+    {pendingMessage && <p className="muted" role="status">{pendingMessage}</p>}
+    {pendingMessage && restore === "ready" && <button className="secondary" onClick={retry}>Refresh request status</button>}
+    {restore === "failed" && <div>
+      <p role="alert">The saved conversation is unavailable.</p>
+      <button className="secondary" onClick={retry}>Retry loading conversation</button>
+    </div>}
+  </>;
 }
 
 function Chat() {
-  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const { conversation, setConversation, restore, retry } = useSavedConversation();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    const id = sessionStorage.getItem("desk.conversation");
-    if (!id) return;
-    const controller = new AbortController();
-    void fetch(`/api/conversations/${encodeURIComponent(id)}`, { signal: controller.signal })
-      .then(async response => {
-        if (response.status === 404) sessionStorage.removeItem("desk.conversation");
-        if (response.ok) setConversation(conversationResponse.parse(await response.json()));
-      }).catch(() => {
-        if (!controller.signal.aborted) setError("The saved conversation is unavailable.");
-      });
-    return () => { controller.abort(); };
-  }, []);
+
+  const canSend = restore === "ready" && !busy && Boolean(message.trim());
 
   async function send(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canSend) return;
     setBusy(true);
     setError("");
     try {
@@ -98,17 +161,19 @@ function Chat() {
     }
   }
 
+  const outcome = conversation?.latestResponse?.outcome;
   return <section className="card">
-    <h2>Ask about weekday hours</h2>
+    <h2>Chat with the front desk</h2>
     <p className="muted">You’re chatting with AI in a fictional preschool demo. Leave personal information out of your question.</p>
     <ChatHistory turns={conversation?.turns ?? []} />
+    <ConversationStatus outcome={outcome} restore={restore} retry={retry} />
     <form className="ask-form" onSubmit={event => { void send(event); }}>
       <label htmlFor="question">Your question</label>
       <input id="question" value={message} onChange={e => { setMessage(e.target.value); }} placeholder="What are your weekday hours?" maxLength={2000} required />
-      <button disabled={busy || !message.trim()}>{busy ? "Looking up hours…" : "Send"}</button>
-      <span role="status">{busy && "Looking up the published policy."}</span>
+      <button disabled={!canSend}>{busy ? "Sending…" : "Send"}</button>
+      <span role="status">{restore === "loading" && "Loading your conversation…"}{busy && "Waiting for a reply…"}</span>
     </form>
-    {error && <p role="alert">{error}</p>}
+    <p role="alert" hidden={!error}>{error}</p>
   </section>;
 }
 

@@ -6,6 +6,9 @@ import { GET as conversation } from "../../app/api/conversations/[id]/route.ts";
 import { POST as publish } from "../../app/api/policies/[id]/publish/route.ts";
 import { GET as policy } from "../../app/api/demo/hours/route.ts";
 import { POST as reset } from "../../app/api/demo/reset/route.ts";
+import { GET as metrics } from "../../app/api/metrics/route.ts";
+import { GET as reviews } from "../../app/api/reviews/route.ts";
+import { POST as disposition } from "../../app/api/reviews/[id]/disposition/route.ts";
 import { GET as traces } from "../../app/api/traces/route.ts";
 import { db, configuredModel } from "../../app/api/desk-runtime.ts";
 import { provisionWorkspace } from "../../src/adapters/demo-workspaces.ts";
@@ -157,4 +160,37 @@ test("provider errors, lost dependencies and missing provider metadata fail safe
   vi.stubEnv("DATABASE_URL", "postgresql://fixture/database");
   fakes.query.mockRejectedValue(new Error("synthetic outage"));
   expect((await policy(request())).status).toBe(503);
+});
+
+test("operator metrics and review routes enforce staff scope and disposition rules", async () => {
+  const stamp = new Date("2027-11-10T18:00:00.000Z");
+  fakes.query.mockImplementation((statement: string) => {
+    if (statement.includes("credential_hash =")) return { rows: [actor] };
+    if (statement.includes("WITH event_counts")) return { rows: [{ pendingReviews: 1, events: [] }] };
+    if (statement.includes("SELECT id, reason")) return { rows: [{ id, reason: "unsupported", sources: [], status: "pending", createdAt: stamp }] };
+    if (statement.includes("SELECT status FROM desk_review_queue")) return { rows: [{ status: "pending" }] };
+    return { rowCount: 1 };
+  });
+  expect(await (await metrics(request())).json()).toEqual({ pendingReviews: 1, events: [] });
+  expect(await (await reviews(request())).json()).toMatchObject({ items: [{ id, traceId: id, createdAt: stamp.toISOString() }], nextCursor: null });
+  expect((await reviews(new NextRequest("http://desk.local/?status=wrong", { headers: { cookie: `desk_session=${id}` } }))).status).toBe(400);
+  expect((await disposition(request({ status: "wrong" }), params())).status).toBe(400);
+  expect((await disposition(request({ status: "resolved", replayTraceId: otherId }), params())).status).toBe(409);
+  const saved = await disposition(request({ status: "dismissed" }), params());
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual({ status: "dismissed" });
+  fakes.query.mockImplementation((statement: string) => {
+    if (statement.includes("credential_hash =")) return { rows: [actor] };
+    if (statement.includes("SELECT status FROM desk_review_queue")) return { rows: [{ status: "dismissed" }] };
+    return { rowCount: 1 };
+  });
+  expect((await disposition(request({ status: "resolved" }), params())).status).toBe(409);
+  queries("staff", { workspace: false });
+  expect((await metrics(request())).status).toBe(404);
+  expect((await reviews(request())).status).toBe(404);
+  expect((await disposition(request({ status: "resolved" }), params())).status).toBe(404);
+  queries("parent");
+  expect((await metrics(request())).status).toBe(401);
+  expect((await reviews(request())).status).toBe(401);
+  expect((await disposition(request({ status: "resolved" }), params())).status).toBe(401);
 });
