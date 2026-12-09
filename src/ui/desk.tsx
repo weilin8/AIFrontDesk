@@ -109,16 +109,17 @@ function useSavedConversation() {
   return { conversation, setConversation, restore, retry };
 }
 
-function ConversationStatus({ outcome, restore, retry }: {
+function ConversationStatus({ outcome, restore, sending, retry }: {
   outcome: AgentAnswer["outcome"] | undefined;
   restore: ReturnType<typeof useSavedConversation>["restore"];
+  sending: boolean;
   retry: () => void;
 }) {
   const pendingMessage = outcome === "staff_review_pending" ? "Waiting for staff review"
     : outcome === "confirmation_required" ? "Waiting for your confirmation" : null;
   return <>
     {pendingMessage && <p className="muted" role="status">{pendingMessage}</p>}
-    {pendingMessage && restore === "ready" && <button className="secondary" onClick={retry}>Refresh request status</button>}
+    {pendingMessage && restore === "ready" && <button className="secondary" disabled={sending} onClick={retry}>Refresh request status</button>}
     {restore === "failed" && <div>
       <p role="alert">The saved conversation is unavailable.</p>
       <button className="secondary" onClick={retry}>Retry loading conversation</button>
@@ -166,7 +167,7 @@ function Chat() {
     <h2>Chat with the front desk</h2>
     <p className="muted">You’re chatting with AI in a fictional preschool demo. Leave personal information out of your question.</p>
     <ChatHistory turns={conversation?.turns ?? []} />
-    <ConversationStatus outcome={outcome} restore={restore} retry={retry} />
+    <ConversationStatus outcome={outcome} restore={restore} sending={busy} retry={retry} />
     <form className="ask-form" onSubmit={event => { void send(event); }}>
       <label htmlFor="question">Your question</label>
       <input id="question" value={message} onChange={e => { setMessage(e.target.value); }} placeholder="What are your weekday hours?" maxLength={2000} required />
