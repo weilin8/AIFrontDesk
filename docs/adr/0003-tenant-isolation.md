@@ -1,6 +1,6 @@
 # ADR-0003: Scoped demo and production tenant isolation
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-08
 Supersedes: None
 Superseded by: None

@@ -1,6 +1,6 @@
 # ADR-0001: LangGraph and durable human-in-the-loop
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-08
 Supersedes: None
 Superseded by: None

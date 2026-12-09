@@ -1,6 +1,6 @@
 # ADR-0006: Human-owned versioned knowledge and replay
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-08
 Supersedes: None
 Superseded by: None

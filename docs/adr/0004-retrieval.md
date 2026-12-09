@@ -1,6 +1,6 @@
 # ADR-0004: Structured data and replaceable policy retrieval
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-08
 Supersedes: None
 Superseded by: None

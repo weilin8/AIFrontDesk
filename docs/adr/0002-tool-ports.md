@@ -1,6 +1,6 @@
 # ADR-0002: Typed tools over authoritative service adapters
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-08
 Supersedes: None
 Superseded by: None

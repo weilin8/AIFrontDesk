@@ -1,6 +1,6 @@
 # ADR-0007: TypeScript modular monolith and hosting
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-08
 Supersedes: None
 Superseded by: None

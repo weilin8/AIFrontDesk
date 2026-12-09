@@ -4,7 +4,7 @@ Status: proposed v0.1 | December 8, 2026
 
 ## Drivers
 
-PRD G1–G4; action-oriented agent; human-in-the-loop as first-class capability; Brightwheel-native future integration; simple operations, testability and safe evolution. Initial design decisions are proposed in ADR-0001 through ADR-0007 and require human acceptance before Phase 1.
+PRD G1–G4; action-oriented agent; human-in-the-loop as first-class capability; Brightwheel-native future integration; simple operations, testability and safe evolution. The accepted decisions in ADR-0001 through ADR-0007 govern implementation.
 
 ## Architecture and layering
 

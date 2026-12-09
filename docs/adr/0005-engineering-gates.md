@@ -1,6 +1,6 @@
 # ADR-0005: Testable layers and executable engineering gates
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-08
 Supersedes: None
 Superseded by: None
