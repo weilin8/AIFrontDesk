@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { reviewListQuery } from "../contracts/api.ts";
 import { metricsResponse, reviewsResponse } from "../contracts/operator.ts";
+import { traceResponse, type ExecutionTrace } from "../contracts/operator.ts";
 import type { DemoSession } from "../domain/demo-session.ts";
 import type { Database } from "./demo-workspaces.ts";
 
@@ -22,7 +23,7 @@ export async function reviewQueue(client: Database, session: DemoSession, query:
   });
 }
 
-export async function recordDisposition(client: Database, session: DemoSession, id: string, status: TerminalStatus) {
+export async function recordDisposition(client: Database, session: DemoSession, id: string, status: TerminalStatus, replayTraceId?: string) {
   const scope = [session.workspaceId, session.centerId, id];
   const { rows } = await client.query<{ status: string }>(
     "SELECT status FROM desk_review_queue WHERE (workspace_id, center_id, id) = ($1, $2, $3)", scope,
@@ -31,9 +32,30 @@ export async function recordDisposition(client: Database, session: DemoSession, 
   if (current === undefined) return "missing";
   if (current === status) return "saved";
   if (current !== "pending") return "conflict";
+  if (status === "resolved") {
+    if (!replayTraceId) return "conflict";
+    const replay = await client.query(`SELECT 1 FROM desk_replays
+      WHERE (workspace_id, center_id, original_trace_id, replay_trace_id) = ($1, $2, $3, $4)`, [...scope, replayTraceId]);
+    if (replay.rowCount !== 1) return "conflict";
+  }
   await client.query(`INSERT INTO desk_review_dispositions (workspace_id, center_id, review_id, staff_id, status)
     VALUES ($1, $2, $3, $4, $5)`, [...scope, session.actorId, status]);
+  if (replayTraceId) await client.query(`UPDATE desk_review_dispositions SET replay_trace_id = $4
+    WHERE (workspace_id, center_id, review_id) = ($1, $2, $3)`, [...scope, replayTraceId]);
   return "saved";
+}
+
+export async function exchangeForReplay(client: Database, session: DemoSession, id: string) {
+  const { rows } = await client.query<{ question: string; conversationId: string; trace: unknown }>(`
+    SELECT question, conversation_id AS "conversationId", trace FROM desk_exchanges
+    WHERE (workspace_id, center_id, id) = ($1, $2, $3)`, [session.workspaceId, session.centerId, id]);
+  const row = rows[0];
+  return row ? { ...row, trace: traceResponse.parse(row.trace) } : null;
+}
+
+export async function saveReplay(client: Database, session: DemoSession, originalTraceId: string, trace: ExecutionTrace) {
+  await client.query(`INSERT INTO desk_replays (workspace_id, center_id, original_trace_id, replay_trace_id, trace)
+    VALUES ($1, $2, $3, $4, $5::jsonb)`, [session.workspaceId, session.centerId, originalTraceId, trace.id, trace]);
 }
 
 export async function operatorMetrics(client: Database, session: DemoSession) {

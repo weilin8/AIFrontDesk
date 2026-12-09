@@ -13,9 +13,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const params = resourceParams.safeParse(await context.params);
     const change = await readInput(request, reviewDisposition);
     if (!params.success || !change) return problem(400, "invalid_input");
-    if ("replayTraceId" in change) return problem(409, "conflict");
     const result = await inWorkspace(db().pool, session,
-      client => recordDisposition(client, session, params.data.id, change.status), true);
+      client => recordDisposition(client, session, params.data.id, change.status,
+        change.status === "resolved" ? change.replayTraceId : undefined), true);
     if (result === "saved") return json({ status: change.status });
     return result === "conflict" ? problem(409, "conflict") : problem(404, "not_found");
   });

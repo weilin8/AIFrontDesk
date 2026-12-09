@@ -1,7 +1,7 @@
 import { deskDatabase } from "../../src/adapters/desk-database.ts";
 import { modelEnvironment } from "../../src/adapters/model-environment.ts";
-import { openAIHours } from "../../src/adapters/openai-hours.ts";
-import type { HoursModel } from "../../src/application/hours-question.ts";
+import { openAIFrontDesk } from "../../src/adapters/openai-front-desk.ts";
+import type { FrontDeskModel } from "../../src/application/front-desk-model.ts";
 
 let database: ReturnType<typeof deskDatabase> | undefined;
 
@@ -12,13 +12,21 @@ export function db() {
   return database;
 }
 
-export function configuredModel(): HoursModel {
+export function configuredModel(): FrontDeskModel {
   const { apiKey, model, baseURL } = modelEnvironment(process.env);
-  if (apiKey && model) return openAIHours(apiKey, model, baseURL);
+  if (apiKey && model) return openAIFrontDesk(apiKey, model, baseURL);
   return {
     version: model || "unconfigured",
     classify() {
       return Promise.reject(new Error("Provider configuration missing"));
     },
+  };
+}
+
+export function deskClock() {
+  const configured = Date.parse(process.env.DESK_DEMO_CLOCK ?? "");
+  return {
+    now: () => Number.isNaN(configured) ? new Date() : new Date(configured),
+    milliseconds: () => Math.trunc(performance.now()),
   };
 }

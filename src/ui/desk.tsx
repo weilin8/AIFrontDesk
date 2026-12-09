@@ -109,22 +109,35 @@ function useSavedConversation() {
   return { conversation, setConversation, restore, retry };
 }
 
-function ConversationStatus({ outcome, restore, sending, retry }: {
-  outcome: AgentAnswer["outcome"] | undefined;
+function ConversationStatus({ answer, restore, sending, retry, decide }: {
+  answer: AgentAnswer | null | undefined;
   restore: ReturnType<typeof useSavedConversation>["restore"];
   sending: boolean;
   retry: () => void;
+  decide: (decision: "confirm" | "cancel") => Promise<void>;
 }) {
+  const outcome = answer?.outcome;
   const pendingMessage = outcome === "staff_review_pending" ? "Waiting for staff review"
     : outcome === "confirmation_required" ? "Waiting for your confirmation" : null;
   return <>
     {pendingMessage && <p className="muted" role="status">{pendingMessage}</p>}
+    {answer?.outcome === "confirmation_required" && <div className="times">
+      <button disabled={sending} onClick={() => { void decide("confirm"); }}>Confirm simulated tour</button>
+      <button className="secondary" disabled={sending} onClick={() => { void decide("cancel"); }}>Cancel tour</button>
+    </div>}
     {pendingMessage && restore === "ready" && <button className="secondary" disabled={sending} onClick={retry}>Refresh request status</button>}
     {restore === "failed" && <div>
       <p role="alert">The saved conversation is unavailable.</p>
       <button className="secondary" onClick={retry}>Retry loading conversation</button>
     </div>}
   </>;
+}
+
+async function saveTourDecision(pendingActionId: string, decision: "confirm" | "cancel") {
+  const response = await fetch(`/api/approvals/${encodeURIComponent(pendingActionId)}/decision`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision }),
+  });
+  if (!response.ok) throw new Error("The tour decision could not be saved. Refresh and try again.");
 }
 
 function Chat() {
@@ -162,12 +175,26 @@ function Chat() {
     }
   }
 
-  const outcome = conversation?.latestResponse?.outcome;
+  async function decide(decision: "confirm" | "cancel") {
+    const answer = conversation?.latestResponse;
+    if (answer?.outcome !== "confirmation_required") return;
+    setBusy(true);
+    setError("");
+    try {
+      await saveTourDecision(answer.pendingActionId, decision);
+      retry();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "The tour decision is unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <section className="card">
     <h2>Chat with the front desk</h2>
     <p className="muted">You’re chatting with AI in a fictional preschool demo. Leave personal information out of your question.</p>
     <ChatHistory turns={conversation?.turns ?? []} />
-    <ConversationStatus outcome={outcome} restore={restore} sending={busy} retry={retry} />
+    <ConversationStatus answer={conversation?.latestResponse} restore={restore} sending={busy} retry={retry} decide={decide} />
     <form className="ask-form" onSubmit={event => { void send(event); }}>
       <label htmlFor="question">Your question</label>
       <input id="question" value={message} onChange={e => { setMessage(e.target.value); }} placeholder="What are your weekday hours?" maxLength={2000} required />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type SubmitEvent } from "react";
-import { hoursPolicyView, type HoursPolicyView } from "../contracts/api.ts";
+import { hoursPolicyView, knowledgePolicyView, type HoursPolicyView, type KnowledgePolicyView } from "../contracts/api.ts";
 import { traceResponse, type ExecutionTrace } from "../contracts/operator.ts";
 import { ReviewInbox } from "./review-inbox.tsx";
 import { StaffActivity } from "./staff-activity.tsx";
@@ -87,6 +87,46 @@ function TraceList() {
   </section>;
 }
 
+function DiscountEditor() {
+  const [policy, setPolicy] = useState<KnowledgePolicyView>(null);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    const response = await fetch("/api/knowledge/discounts");
+    if (!response.ok) throw new Error("Discount policy request failed");
+    setPolicy(knowledgePolicyView.parse(await response.json()));
+  }
+  useEffect(() => { void load().catch(() => { setStatus("The sibling discount policy is unavailable."); }); }, []);
+  async function publish() {
+    setBusy(true);
+    setStatus("");
+    try {
+      const response = await fetch("/api/knowledge/discounts", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          expectedVersion: policy?.source.version ?? 0, title: "Sibling discount",
+          content: "Little Oaks offers a fictional 10% sibling discount.", audience: "all",
+          effectiveFrom: "2027-01-01", effectiveUntil: null,
+        }),
+      });
+      if (!response.ok) throw new Error("Discount publication failed");
+      setPolicy(knowledgePolicyView.parse(await response.json()));
+      setStatus("Published the staff-approved fictional sibling discount.");
+    } catch {
+      setStatus("The sibling discount could not be published. Refresh and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="card">
+    <h2>Sibling discount</h2>
+    <p>{policy?.content ?? "No sibling discount policy is published."}</p>
+    {policy && <p className="muted">Published version {policy.source.version}</p>}
+    <button disabled={busy} onClick={() => { void publish(); }}>{busy ? "Publishing…" : "Publish fictional 10% policy"}</button>
+    <p role="status">{status}</p>
+  </section>;
+}
+
 export function StaffDesk() {
   const [policy, setPolicy] = useState<HoursPolicyView | null>(null);
   const [notice, setNotice] = useState("");
@@ -132,6 +172,7 @@ export function StaffDesk() {
       </>}
       <p role="status">{notice}</p>
     </section>
+    <DiscountEditor key={`discount:${String(workspaceRevision)}`} />
     <TraceList key={policy?.source.recordId} />
     <section className="card">
       <h2>Reset demo workspace</h2>

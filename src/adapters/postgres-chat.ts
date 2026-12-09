@@ -1,5 +1,5 @@
 import type pg from "pg";
-import type { Conversation } from "../contracts/api.ts";
+import { agentResponse, type Conversation } from "../contracts/api.ts";
 import { traceResponse, type ExecutionTrace } from "../contracts/operator.ts";
 import type { DemoSession } from "../domain/demo-session.ts";
 import type { Database } from "./demo-workspaces.ts";
@@ -40,14 +40,16 @@ export async function recordExchange(db: Database, session: DemoSession, convers
 }
 
 export async function history(db: Database, session: DemoSession, id: string): Promise<Conversation> {
-  const { rows } = await db.query<{ question: string; trace: unknown }>(`SELECT question, trace FROM (
+  const { rows } = await db.query<{ question: string; trace: unknown; result: unknown }>(`SELECT recent.question, recent.trace, actions.response AS result FROM (
     SELECT question, trace, sequence FROM desk_exchanges WHERE (workspace_id, center_id, conversation_id, actor_id) = ($1, $2, $3, $4)
     ORDER BY sequence DESC LIMIT 20
-  ) recent ORDER BY sequence`, scope(session, id));
+  ) recent LEFT JOIN desk_action_results actions
+    ON (actions.workspace_id, actions.center_id, actions.approval_id) = ($1, $2, (recent.trace->'response'->>'pendingActionId')::uuid)
+  ORDER BY recent.sequence`, scope(session, id));
   const turns: Conversation["turns"] = [];
   let latestResponse: Conversation["latestResponse"] = null;
   for (const row of rows) {
-    latestResponse = traceResponse.parse(row.trace).response;
+    latestResponse = row.result ? agentResponse.parse(row.result) : traceResponse.parse(row.trace).response;
     turns.push({ role: "parent", message: row.question }, { role: "assistant", response: latestResponse });
   }
   return { conversationId: id, turns, latestResponse };

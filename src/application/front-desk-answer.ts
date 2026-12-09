@@ -1,0 +1,191 @@
+import type { AgentAnswer } from "../contracts/api.ts";
+import type { ApprovalStart } from "../contracts/human-approval.ts";
+import type { ExecutionTrace } from "../contracts/operator.ts";
+import type { SourceRef } from "../contracts/sources.ts";
+import { regularHours } from "./hours-policy.ts";
+import { clockText } from "./hours-question.ts";
+import type { FrontDeskIntent, TuitionProgram } from "./front-desk-model.ts";
+import type { ReadTools } from "./read-tools.ts";
+import type { RequestContext } from "../domain/request-context.ts";
+import { backupLunchAnswer } from "./backup-lunch.ts";
+
+export interface FrontDeskAnswer {
+  response: AgentAnswer;
+  tools: ExecutionTrace["tools"];
+  approval?: ApprovalStart;
+}
+
+function centerDate(context: RequestContext) {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: context.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(context.clock.now());
+}
+
+function resultTool(name: string, outcome: ExecutionTrace["tools"][number]["outcome"], latencyMs: number) {
+  return { name, outcome, latencyMs };
+}
+
+function failed(intent: string, reasonCode: string, sources: SourceRef[] = []): AgentAnswer {
+  return {
+    outcome: "failed", intent, risk: "routine", reasonCode, sources,
+    message: "I could not verify that from current published records. Staff can review the request.",
+  };
+}
+
+function pending(id: string, intent: string, risk: "routine" | "sensitive", reasonCode: string, message: string, sources: SourceRef[]) {
+  const response = { outcome: "staff_review_pending", pendingActionId: id, intent, risk, reasonCode, message, sources } satisfies AgentAnswer;
+  const approval: ApprovalStart = {
+    id, expiresAt: "2027-11-17T18:00:00.000Z", proposal: { kind: "review", message, sources },
+  };
+  return { response, approval };
+}
+
+function programFromQuestion(question: string): TuitionProgram | undefined {
+  const value = question.toLowerCase();
+  if (/\binfants?\b/.test(value)) return "infant";
+  if (/\btoddlers?\b/.test(value)) return "toddler";
+  if (/\bpreschools?\b/.test(value)) return "preschool";
+  return undefined;
+}
+
+function nextVeteransDay(context: RequestContext, question: string) {
+  const explicit = question.match(/\b(20\d{2})\b/)?.[1];
+  if (explicit) return `${explicit}-11-11`;
+  const today = centerDate(context);
+  const year = Number(today.slice(0, 4));
+  const candidate = `${String(year)}-11-11`;
+  return candidate >= today ? candidate : `${String(year + 1)}-11-11`;
+}
+
+function displayDate(value: string, timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone }).format(new Date(`${value}T12:00:00Z`));
+}
+
+function displayMoney(cents: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
+}
+
+export async function illnessAnswer(context: RequestContext, reads: ReadTools, id: string, milliseconds: () => number) {
+  const startedAt = milliseconds();
+  const onDate = centerDate(context);
+  const policy = await reads.policySearch(context, { topic: "illness", onDate });
+  const tools = [resultTool("policySearch", policy.status, milliseconds() - startedAt)];
+  if (policy.status !== "ok") return { response: failed("illness", `illness_policy_${policy.status}`, policy.sources), tools };
+  const body = policy.data[0]?.body;
+  if (!body) return { response: failed("illness", "illness_policy_invalid", policy.sources), tools };
+  const message = `${body} I cannot diagnose, clear attendance, or grant an individual exception. Staff will review your request.`;
+  const result = pending(id, "illness", "sensitive", "illness_review", message, policy.sources);
+  result.approval.proposal = {
+    kind: "review",
+    message: "Please follow the published illness policy. I cannot diagnose, clear attendance, or grant an individual exception. Contact the center for next steps.",
+    sources: policy.sources,
+  };
+  return { ...result, tools };
+}
+
+interface RouteInput {
+  context: RequestContext; reads: ReadTools; intent: FrontDeskIntent; question: string; id: string; milliseconds: () => number;
+}
+
+async function backupLunchRoute({ context, reads, id, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
+  const result = await backupLunchAnswer(context, reads, id, milliseconds);
+  const approval = result.response.outcome === "staff_review_pending"
+    ? { id, expiresAt: "2027-11-17T18:00:00.000Z", proposal: {
+      kind: "review" as const,
+      message: "Staff could not verify the menu. Please contact the center for current backup lunch information.",
+      sources: result.response.sources,
+    } }
+    : undefined;
+  return { ...result, approval };
+}
+
+async function calendarRoute({ context, reads, intent, question, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
+  const startedAt = milliseconds();
+  const date = intent.onDate ?? nextVeteransDay(context, question);
+  const calendar = await reads.calendar(context, { onDate: date });
+  const tools = [resultTool("calendar", calendar.status, milliseconds() - startedAt)];
+  if (calendar.status !== "ok") return { response: failed("calendar", `calendar_${calendar.status}`, calendar.sources), tools };
+  const message = calendar.data.status === "closed"
+    ? `Little Oaks is closed on ${displayDate(date, context.timezone)} for ${calendar.data.reason}.`
+    : `Little Oaks is open on ${displayDate(date, context.timezone)}.`;
+  return { response: { outcome: "answered", intent: "calendar", risk: "routine", reasonCode: "grounded_calendar", message, sources: calendar.sources }, tools };
+}
+
+async function tuitionRoute({ context, reads, intent, question, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
+  const program = intent.program ?? programFromQuestion(question);
+  if (!program) return { response: {
+    outcome: "clarification_required", intent: "tuition", risk: "routine", reasonCode: "program_required", sources: [],
+    message: "Which program do you mean: infant, toddler, or preschool?",
+  }, tools: [] };
+  const startedAt = milliseconds();
+  const tuition = await reads.tuition(context, { program, onDate: centerDate(context) });
+  const tools = [resultTool("tuition", tuition.status, milliseconds() - startedAt)];
+  if (tuition.status !== "ok") return { response: failed("tuition", `tuition_${tuition.status}`, tuition.sources), tools };
+  return { response: {
+    outcome: "answered", intent: "tuition", risk: "routine", reasonCode: "grounded_tuition", sources: tuition.sources,
+    message: `Published ${program} tuition is ${displayMoney(tuition.data.amountInCents)} per month.`,
+  }, tools };
+}
+
+async function hoursRoute({ context, reads, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
+  const startedAt = milliseconds();
+  const policy = await reads.policySearch(context, { topic: "hours", onDate: centerDate(context) });
+  const tools = [resultTool("policySearch", policy.status, milliseconds() - startedAt)];
+  const hours = policy.status === "ok" && policy.data[0] ? regularHours(policy.data[0].body) : null;
+  if (policy.status !== "ok" || !hours) return { response: failed("hours", `hours_${policy.status}`, policy.sources), tools };
+  return { response: {
+    outcome: "answered", intent: "hours", risk: "routine", reasonCode: "published_policy", sources: policy.sources,
+    message: `Regular Monday through Friday hours are ${clockText(hours.opens)} to ${clockText(hours.closes)} Pacific time.`,
+  }, tools };
+}
+
+async function discountsRoute({ context, reads, id, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
+  const startedAt = milliseconds();
+  const policy = await reads.policySearch(context, { topic: "discounts", onDate: centerDate(context) });
+  const tools = [resultTool("policySearch", policy.status, milliseconds() - startedAt)];
+  if (policy.status !== "ok") {
+    const message = "I could not find a published sibling discount policy. Staff will review this knowledge gap.";
+    const result = pending(id, "discounts", "routine", `discounts_${policy.status}`, message, policy.sources);
+    result.approval.proposal = {
+      kind: "review",
+      message: "No published sibling discount policy is available yet. Please contact the center for current information.",
+      sources: policy.sources,
+    };
+    return { ...result, tools };
+  }
+  const body = policy.data[0]?.body;
+  if (!body) return { response: failed("discounts", "discounts_invalid", policy.sources), tools };
+  return { response: {
+    outcome: "answered", intent: "discounts", risk: "routine", reasonCode: "published_discount", sources: policy.sources,
+    message: body,
+  }, tools };
+}
+
+async function tourRoute({ context, reads, intent, id, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
+  const startedAt = milliseconds();
+  const date = intent.onDate ?? "2027-11-15";
+  const slots = await reads.tourAvailability(context, { onDate: date });
+  const tools = [resultTool("tourAvailability", slots.status, milliseconds() - startedAt)];
+  const slot = slots.status === "ok" ? slots.data[0] : undefined;
+  if (!slot) return { response: failed("tour", `tour_${slots.status}`, slots.sources), tools };
+  const appointment = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: slot.timeZone }).format(new Date(slot.startsAt));
+  return {
+    response: {
+      outcome: "confirmation_required", pendingActionId: id, intent: "tour", risk: "routine", reasonCode: "parent_confirmation_required",
+      message: `A simulated tour is available ${appointment} (${slot.timeZone}). Confirm before I book it.`, sources: slots.sources,
+    },
+    approval: { id, expiresAt: "2027-11-15T17:45:00.000Z", proposal: { kind: "tour", slotId: slot.slotId, sources: slots.sources } },
+    tools,
+  };
+}
+
+const routes: Partial<Record<FrontDeskIntent["route"], (input: RouteInput) => Promise<FrontDeskAnswer>>> = {
+  backup_lunch: backupLunchRoute, calendar: calendarRoute, tuition: tuitionRoute,
+  hours: hoursRoute, discounts: discountsRoute, tour: tourRoute,
+};
+
+export async function routineAnswer(
+  context: RequestContext, reads: ReadTools, intent: FrontDeskIntent, question: string, id: string, milliseconds: () => number,
+): Promise<FrontDeskAnswer> {
+  const route = routes[intent.route];
+  if (!route) return { response: failed("unsupported", "unsupported"), tools: [] };
+  return route({ context, reads, intent, question, id, milliseconds });
+}
