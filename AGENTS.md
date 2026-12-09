@@ -15,3 +15,21 @@ Work on one scoped task with explicit owned paths, interfaces, acceptance cases 
 ## Verification and completion
 
 Run the repository's verification entry point before proposing a merge. During Phase 0 run the governance check; after foundation implementation run the complete `npm run verify` plus applicable live model evaluations and E2E tests. A missing required gate is a failure, not a skip. Never suppress errors, remove assertions, fake live results, increase coverage exclusions, or weaken lint rules to pass. Report actual commands, pass/fail, changed files, and remaining risks. Do not expose credentials or real personal data. Human approval required for deployment, gate changes and architectural decisions. Do not claim product implementation or test success not observed.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
