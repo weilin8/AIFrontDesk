@@ -6,7 +6,7 @@ A parent access code opens mobile or desktop chat. The model proposes a typed po
 
 ## Run locally
 
-Use the Phase 0 pinned Node and a disposable PostgreSQL database. Set `DATABASE_URL` to that database, then run `node scripts/demo-workspace.ts` to install the schema and create one synthetic workspace. Keep the two access codes it prints private. Run `npm run dev` and open the local site in separate browser sessions for parent and staff. Provision another workspace to test isolation.
+Use the Phase 0 pinned Node and a disposable PostgreSQL database. Set `DATABASE_URL` to that database, then run `node scripts/demo-workspace.ts` to install the schema and create one synthetic workspace. Keep the two access codes it prints private. To exercise access-code sign-in, run `npx next dev --hostname 127.0.0.1` and open the local site in separate browser sessions for parent and staff. Provision another workspace to test isolation.
 
 For the runtime, start with `OPENAI_MODEL=gpt-5.4-mini-2026-03-17` at low reasoning effort and supply a restricted `OPENAI_API_KEY` through the server environment. The model only selects the route, so larger models should be justified by measured results. [OpenAI model reference](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
 

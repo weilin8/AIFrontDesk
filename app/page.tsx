@@ -1,4 +1,5 @@
 import { Desk } from "../src/ui/desk.tsx";
+import { localDemoSecret } from "./local-demo.ts";
 import "./desk.css";
 
 export default function Home() {
@@ -7,6 +8,6 @@ export default function Home() {
       <p>Little Oaks Preschool</p>
       <h1>AI Front Desk</h1>
     </header>
-    <Desk />
+    <Desk profilePicker={Boolean(localDemoSecret())} />
   </main>;
 }

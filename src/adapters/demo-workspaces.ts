@@ -10,9 +10,7 @@ function digest(credential: string) {
   return createHash("sha256").update(credential).digest("hex");
 }
 
-export async function provisionWorkspace(db: Database) {
-  const parent = randomUUID();
-  const staff = randomUUID();
+export async function provisionWorkspace(db: Database, { parent, staff }: { parent: string; staff: string } = { parent: randomUUID(), staff: randomUUID() }) {
   await db.query(`WITH workspace AS (
     INSERT INTO desk_workspaces (id, center_id, hours_policy_id) VALUES ($1, $2, $3)
     RETURNING id, center_id, hours_policy_id

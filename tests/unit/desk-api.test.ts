@@ -1,3 +1,4 @@
+import { GET as localSession, POST as profile } from "../../app/api/demo/profile/route.ts";
 import { NextRequest } from "next/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { GET as session, POST as signIn, DELETE as signOut } from "../../app/api/demo/session/route.ts";
@@ -193,4 +194,33 @@ test("operator metrics and review routes enforce staff scope and disposition rul
   expect((await metrics(request())).status).toBe(401);
   expect((await reviews(request())).status).toBe(401);
   expect((await disposition(request({ status: "resolved" }), params())).status).toBe(401);
+});
+
+test("local profile bootstrap requires the dedicated launcher and matching origin", async () => {
+  function local(origin = "http://127.0.0.1:56790", host = "127.0.0.1:56790", input: object = { role: "staff" }) {
+    return new NextRequest("http://127.0.0.1:56790/api/demo/profile", {
+      method: "POST", headers: { host, origin }, body: JSON.stringify(input),
+    });
+  }
+  vi.stubEnv("DESK_LOCAL_DEMO_SECRET", "unit-test-local-picker");
+  vi.stubEnv("DESK_LOCAL_DEMO_PORT", "56790");
+  vi.stubEnv("NODE_ENV", "production");
+  expect((await profile(local())).status).toBe(404);
+  vi.stubEnv("NODE_ENV", "development");
+  expect((await profile(local("http://example.test", "example.test"))).status).toBe(404);
+  expect((await profile(local("http://example.test"))).status).toBe(401);
+  expect((await profile(local(undefined, undefined, { role: "staff", actorId: id }))).status).toBe(400);
+  expect(fakes.query).not.toHaveBeenCalled();
+  const response = await profile(local());
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ role: "staff" });
+  expect(response.headers.get("set-cookie")).toContain("desk_demo_browser=");
+  expect(response.headers.get("set-cookie")).toContain("desk_session=");
+  expect(response.headers.get("set-cookie")).toContain("HttpOnly");
+  const cookie = (response.headers.get("set-cookie") ?? "").split(",").map(value => value.trim().split(";")[0]).join("; ");
+  const restore = new NextRequest("http://127.0.0.1:56790/api/demo/profile", { headers: { host: "127.0.0.1:56790", cookie } });
+  expect(await (await localSession(restore)).json()).toEqual({ role: "staff" });
+  vi.stubEnv("DESK_LOCAL_DEMO_SECRET", "replacement-test-picker");
+  expect((await localSession(restore)).status).toBe(401);
+  vi.unstubAllEnvs();
 });

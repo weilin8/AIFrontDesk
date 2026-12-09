@@ -15,3 +15,13 @@ Accepted ADR-0001 through ADR-0007 apply. The Phase 2 exit gate is shared typed 
 Run the existing `node scripts/demo-workspace.ts` command against the dedicated synthetic database before starting the app. It installs the base and Phase 2 schemas and creates a fresh workspace. For local verification, run `TEST_DATABASE_URL=… npm run verify` using a disposable PostgreSQL database. See [Phase 0 setup](PHASE-0.md).
 
 The chat runtime continues to answer weekday hours. The operator overview tracks observed exchanges by topic and outcome. Failed and sensitive exchanges can enter the review queue, where staff can resolve or dismiss the queue item. Phase 3 integrates multi-source answers, policy gap replay, staff decisions, and simulated booking into parent and staff journeys.
+
+## Local profile picker
+
+Point the launcher at a dedicated synthetic demo database and open `http://127.0.0.1:3030`. Choose **Parent** or **Staff**. Use **Switch profile** to move between the two actors in the same workspace. A separate browser session starts a separate workspace. Restarting the launcher starts a new local demo session.
+
+```sh
+DATABASE_URL='postgresql://postgres@127.0.0.1:56563/postgres' npm run dev
+```
+
+Use the connection string for your running demo database. To configure it once for the workspace, put `DATABASE_URL` in the gitignored `.env.local` and run `npm run dev`. A workspace runner can supply a different port with `npm run dev -- --port 56790`. Open the printed loopback address. The regular hosted sign-in still uses provisioned access codes.
