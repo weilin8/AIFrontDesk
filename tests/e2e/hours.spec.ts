@@ -45,7 +45,7 @@ test("parent sees current hours and preserves original evidence after staff publ
     await expect(page.getByText(/8:00 a.m. to 5:00 p.m./)).toBeVisible();
     const other = await neighborContext.newPage();
     await signIn(other, neighbor.parent);
-    await expect(other.getByRole("heading", { name: "Ask about weekday hours" })).toBeVisible();
+    await expect(other.getByRole("heading", { name: "Chat with the front desk" })).toBeVisible();
     expect((await other.request.get(`/api/conversations/${original.conversationId}`)).status()).toBe(404);
     expect((await other.request.post("/api/demo/reset")).status()).toBe(401);
     await staff.getByRole("button", { name: "Refresh traces" }).click();
@@ -58,5 +58,34 @@ test("parent sees current hours and preserves original evidence after staff publ
     await expect(other.getByText(/7:30 a.m. to 5:30 p.m./)).toBeVisible();
   } finally {
     await Promise.all([pool.end(), staffContext.close(), neighborContext.close()]);
+  }
+});
+
+test("staff triages an unsupported question in the actual workspace inbox", async ({ page, browser }) => {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) throw new Error("Operator browser tests require TEST_DATABASE_URL");
+  const pool = new pg.Pool({ connectionString: url });
+  const staffContext = await browser.newContext();
+  try {
+    const workspace = await provisionWorkspace(pool);
+    await signIn(page, workspace.parent);
+    await ask(page, "Do you offer a sibling discount?");
+    await expect(page.getByText(/I can answer questions about regular weekday hours/)).toBeVisible();
+    const denied = await page.request.get("/api/reviews");
+    expect(denied.status()).toBe(401);
+
+    const staff = await staffContext.newPage();
+    await signIn(staff, workspace.staff);
+    await expect(staff.getByText("Pending reviews: 1")).toBeVisible();
+    await expect(staff.getByText("hours · Failed · 1")).toBeVisible();
+    await staff.getByText("Unsupported · Pending").click();
+    await staff.getByRole("button", { name: "Dismiss", exact: true }).click();
+    await expect(staff.getByText("Unsupported · Dismissed")).toBeVisible();
+    await expect(staff.getByText("Pending reviews: 0")).toBeVisible();
+    await staff.reload();
+    await expect(staff.getByText("Unsupported · Dismissed")).toBeVisible();
+    await expect(staff.getByText("failed · unsupported")).toBeVisible();
+  } finally {
+    await Promise.all([pool.end(), staffContext.close()]);
   }
 });

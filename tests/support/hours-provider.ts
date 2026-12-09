@@ -1,16 +1,15 @@
 import { createServer } from "node:http";
 import { setTimeout } from "node:timers/promises";
 import { deskDatabase } from "../../src/adapters/desk-database.ts";
-import { readFile } from "node:fs/promises";
+import { installDemoDatabase } from "../../scripts/demo-database.ts";
 
 async function prepare() {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("Phase 1 browser tests require TEST_DATABASE_URL");
-  const { pool, checkpointPool, checkpointer } = deskDatabase(url);
+  const database = deskDatabase(url);
+  const { pool, checkpointPool } = database;
   try {
-    await pool.query(await readFile(new URL("../../db/phase-1.sql", import.meta.url), "utf8"));
-    await pool.query("CREATE SCHEMA IF NOT EXISTS desk_checkpoints");
-    await checkpointer.setup();
+    await installDemoDatabase(database);
   } finally {
     await Promise.all([pool.end(), checkpointPool.end()]);
   }

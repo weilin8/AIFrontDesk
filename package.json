@@ -7,7 +7,8 @@
     "node": "26.x"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "node --env-file-if-exists=.env.local scripts/local-demo.ts",
+    "demo": "npm run dev --",
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",

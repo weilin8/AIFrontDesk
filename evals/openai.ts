@@ -3,8 +3,8 @@ import { zodTextFormat } from "openai/helpers/zod";
 import { reply, type EvalCase } from "./contract.ts";
 import { instructions } from "./prompt.ts";
 
-export function openProvider(apiKey: string, model: string) {
-  const client = new OpenAI({ apiKey, timeout: 25_000, maxRetries: 0 });
+export function openProvider(apiKey: string, model: string, baseURL?: string) {
+  const client = new OpenAI({ apiKey, baseURL, timeout: 25_000, maxRetries: 0 });
   return async (sample: Pick<EvalCase, "turns" | "evidence">, fixture: { clock: string; timeZone: string }) => {
     const start = performance.now();
     const response = await client.responses.parse({

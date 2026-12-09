@@ -32,3 +32,4 @@ button.secondary { background: transparent; color: #285440; }
 details { border-top: 1px solid #d3dbce; padding: .65rem 0 .2rem; margin-top: .5rem; overflow-wrap: anywhere; }
 summary { cursor: pointer; }
 [role="alert"] { color: #8e261f; }
+.tour-receipt { border-top: 1px solid #d3dbce; margin-top: .55rem; padding-top: .55rem; }

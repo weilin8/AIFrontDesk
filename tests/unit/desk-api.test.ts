@@ -1,3 +1,4 @@
+import { GET as localSession, POST as profile } from "../../app/api/demo/profile/route.ts";
 import { NextRequest } from "next/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { GET as session, POST as signIn, DELETE as signOut } from "../../app/api/demo/session/route.ts";
@@ -6,6 +7,9 @@ import { GET as conversation } from "../../app/api/conversations/[id]/route.ts";
 import { POST as publish } from "../../app/api/policies/[id]/publish/route.ts";
 import { GET as policy } from "../../app/api/demo/hours/route.ts";
 import { POST as reset } from "../../app/api/demo/reset/route.ts";
+import { GET as metrics } from "../../app/api/metrics/route.ts";
+import { GET as reviews } from "../../app/api/reviews/route.ts";
+import { POST as disposition } from "../../app/api/reviews/[id]/disposition/route.ts";
 import { GET as traces } from "../../app/api/traces/route.ts";
 import { db, configuredModel } from "../../app/api/desk-runtime.ts";
 import { provisionWorkspace } from "../../src/adapters/demo-workspaces.ts";
@@ -75,6 +79,9 @@ function queries(role: string, { workspace = true, found = true, result = true, 
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("DATABASE_URL", "postgresql://fixture/database");
+  vi.stubEnv("AI_GATEWAY_API_KEY", "");
+  vi.stubEnv("AI_GATEWAY_MODEL", "");
+  vi.stubEnv("AI_GATEWAY_BASE_URL", "");
   vi.stubEnv("OPENAI_API_KEY", "");
   vi.stubEnv("OPENAI_MODEL", "");
   queries("staff");
@@ -157,4 +164,66 @@ test("provider errors, lost dependencies and missing provider metadata fail safe
   vi.stubEnv("DATABASE_URL", "postgresql://fixture/database");
   fakes.query.mockRejectedValue(new Error("synthetic outage"));
   expect((await policy(request())).status).toBe(503);
+});
+
+test("operator metrics and review routes enforce staff scope and disposition rules", async () => {
+  const stamp = new Date("2027-11-10T18:00:00.000Z");
+  fakes.query.mockImplementation((statement: string) => {
+    if (statement.includes("credential_hash =")) return { rows: [actor] };
+    if (statement.includes("WITH event_counts")) return { rows: [{ pendingReviews: 1, events: [] }] };
+    if (statement.includes("SELECT id, reason")) return { rows: [{ id, reason: "unsupported", sources: [], status: "pending", createdAt: stamp }] };
+    if (statement.includes("SELECT status FROM desk_review_queue")) return { rows: [{ status: "pending" }] };
+    return { rowCount: 1 };
+  });
+  expect(await (await metrics(request())).json()).toEqual({ pendingReviews: 1, events: [] });
+  expect(await (await reviews(request())).json()).toMatchObject({ items: [{ id, traceId: id, createdAt: stamp.toISOString() }], nextCursor: null });
+  expect((await reviews(new NextRequest("http://desk.local/?status=wrong", { headers: { cookie: `desk_session=${id}` } }))).status).toBe(400);
+  expect((await disposition(request({ status: "wrong" }), params())).status).toBe(400);
+  expect((await disposition(request({ status: "resolved", replayTraceId: otherId }), params())).status).toBe(409);
+  const saved = await disposition(request({ status: "dismissed" }), params());
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual({ status: "dismissed" });
+  fakes.query.mockImplementation((statement: string) => {
+    if (statement.includes("credential_hash =")) return { rows: [actor] };
+    if (statement.includes("SELECT status FROM desk_review_queue")) return { rows: [{ status: "dismissed" }] };
+    return { rowCount: 1 };
+  });
+  expect((await disposition(request({ status: "resolved" }), params())).status).toBe(409);
+  queries("staff", { workspace: false });
+  expect((await metrics(request())).status).toBe(404);
+  expect((await reviews(request())).status).toBe(404);
+  expect((await disposition(request({ status: "resolved" }), params())).status).toBe(404);
+  queries("parent");
+  expect((await metrics(request())).status).toBe(401);
+  expect((await reviews(request())).status).toBe(401);
+  expect((await disposition(request({ status: "resolved" }), params())).status).toBe(401);
+});
+
+test("local profile bootstrap requires the dedicated launcher and matching origin", async () => {
+  function local(origin = "http://127.0.0.1:56790", host = "127.0.0.1:56790", input: object = { role: "staff" }) {
+    return new NextRequest("http://127.0.0.1:56790/api/demo/profile", {
+      method: "POST", headers: { host, origin }, body: JSON.stringify(input),
+    });
+  }
+  vi.stubEnv("DESK_LOCAL_DEMO_SECRET", "unit-test-local-picker");
+  vi.stubEnv("DESK_LOCAL_DEMO_PORT", "56790");
+  vi.stubEnv("NODE_ENV", "production");
+  expect((await profile(local())).status).toBe(404);
+  vi.stubEnv("NODE_ENV", "development");
+  expect((await profile(local("http://example.test", "example.test"))).status).toBe(404);
+  expect((await profile(local("http://example.test"))).status).toBe(401);
+  expect((await profile(local(undefined, undefined, { role: "staff", actorId: id }))).status).toBe(400);
+  expect(fakes.query).not.toHaveBeenCalled();
+  const response = await profile(local());
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ role: "staff" });
+  expect(response.headers.get("set-cookie")).toContain("desk_demo_browser=");
+  expect(response.headers.get("set-cookie")).toContain("desk_session=");
+  expect(response.headers.get("set-cookie")).toContain("HttpOnly");
+  const cookie = (response.headers.get("set-cookie") ?? "").split(",").map(value => value.trim().split(";")[0]).join("; ");
+  const restore = new NextRequest("http://127.0.0.1:56790/api/demo/profile", { headers: { host: "127.0.0.1:56790", cookie } });
+  expect(await (await localSession(restore)).json()).toEqual({ role: "staff" });
+  vi.stubEnv("DESK_LOCAL_DEMO_SECRET", "replacement-test-picker");
+  expect((await localSession(restore)).status).toBe(401);
+  vi.unstubAllEnvs();
 });
