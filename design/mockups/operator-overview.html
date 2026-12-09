@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operator · Overview</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Fictional Little Oaks Preschool data · every number on this page is a placeholder</span><a href="index.html">← All screens</a></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>Operator console: overview</h1>
+    <p>A simple dashboard of what happened in this demo workspace: counts by topic and outcome, pending reviews, and knowledge gaps. Seeded example activity is visibly separated from activity observed since reset. Estimated time saved always shows its formula and assumptions.</p>
+    <div class="req"><span>O-04</span><span>O-02</span><span>G1</span><span>G4</span></div>
+  </header>
+
+  <div class="app">
+    <nav class="side">
+      <div class="brand"><div class="logo">LO</div><div><b>Little Oaks</b><small>Operator console · demo</small></div></div>
+      <a class="nav active" href="operator-overview.html">Overview</a>
+      <a class="nav" href="operator-reviews.html">Review inbox <span class="count">5</span></a>
+      <a class="nav" href="operator-knowledge.html">Knowledge</a>
+      <a class="nav" href="operator-replay.html">Gaps &amp; replay <span class="count">2</span></a>
+      <div class="group">Engineering</div>
+      <a class="nav" href="eng-trace.html">Traces</a>
+      <a class="nav" href="eng-evals.html">Evaluations</a>
+      <div class="foot">Workspace <span class="mono">ws_7c2…</span><br>Simulated data only<br><a href="#" style="color:#ffd98a">Reset this demo</a></div>
+    </nav>
+
+    <section class="main">
+      <div class="topbar">
+        <h2>Overview</h2>
+        <div class="tabs" style="margin:0;border:none">
+          <span class="tab active">Observed since reset</span>
+          <span class="tab">Include seed examples</span>
+        </div>
+        <span class="ws">Since Dec 8, 9:00 AM PT</span>
+      </div>
+
+      <div class="content">
+        <div class="grid-4">
+          <div class="kpi"><div class="k">Conversations</div><div class="v">47</div><div class="s">observed · 0 seeded hidden</div></div>
+          <div class="kpi"><div class="k">Answered without staff</div><div class="v">31</div><div class="s">of 47 · routine topics only</div></div>
+          <div class="kpi"><div class="k">Waiting on staff</div><div class="v" style="color:var(--amber)">3</div><div class="s">oldest 26 min · <a href="operator-reviews.html">open inbox</a></div></div>
+          <div class="kpi"><div class="k">Open knowledge gaps</div><div class="v" style="color:var(--red)">2</div><div class="s"><a href="operator-replay.html">sibling discount, Dec menu</a></div></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <h3>Questions by topic and outcome <small>observed only</small></h3>
+            <div class="bar-row"><span>Hours &amp; closures</span><div class="bar"><i style="width:52%;background:var(--oak)"></i><i style="width:6%;background:var(--blue)"></i></div><span class="num">12</span></div>
+            <div class="bar-row"><span>Tuition</span><div class="bar"><i style="width:30%;background:var(--oak)"></i><i style="width:14%;background:var(--blue)"></i><i style="width:7%;background:var(--amber)"></i></div><span class="num">10</span></div>
+            <div class="bar-row"><span>Meals</span><div class="bar"><i style="width:28%;background:var(--oak)"></i><i style="width:7%;background:var(--slate)"></i></div><span class="num">8</span></div>
+            <div class="bar-row"><span>Illness</span><div class="bar"><i style="width:14%;background:var(--oak)"></i><i style="width:14%;background:var(--amber)"></i></div><span class="num">6</span></div>
+            <div class="bar-row"><span>Tours</span><div class="bar"><i style="width:28%;background:var(--violet)"></i></div><span class="num">6</span></div>
+            <div class="bar-row"><span>Restricted / urgent</span><div class="bar"><i style="width:10%;background:var(--slate)"></i><i style="width:4%;background:var(--red)"></i></div><span class="num">3</span></div>
+            <div class="bar-row"><span>Other</span><div class="bar"><i style="width:7%;background:var(--amber)"></i></div><span class="num">2</span></div>
+            <div class="legend">
+              <span style="--c:var(--oak)">Answered</span><span style="--c:var(--blue)">Clarified</span><span style="--c:var(--violet)">Action completed</span><span style="--c:var(--amber)">Sent to staff</span><span style="--c:var(--slate)">Restricted</span><span style="--c:var(--red)">Urgent</span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>Estimated staff time saved <span class="badge b-warn">Estimate, not measured</span></h3>
+            <div class="row" style="align-items:baseline"><span style="font-size:30px;font-weight:750">≈ 1.4 h</span><span class="muted small">this demo session</span></div>
+            <div class="quote" style="margin-top:10px">
+              <span class="mono">31 answered × 4 min baseline</span> − <span class="mono">3 reviews × 9 min</span> − <span class="mono">2 gap fixes × 6 min</span>
+            </div>
+            <table style="margin-top:12px">
+              <tr><th>Assumption</th><th class="num">Value</th><th>Source</th></tr>
+              <tr><td>Baseline handling time per routine question</td><td class="num">4 min</td><td><span class="badge b-seed">Assumed</span></td></tr>
+              <tr><td>Staff time per review</td><td class="num">9 min</td><td><span class="badge b-seed">Assumed</span></td></tr>
+              <tr><td>Staff time per knowledge fix</td><td class="num">6 min</td><td><span class="badge b-seed">Assumed</span></td></tr>
+            </table>
+            <p class="small muted" style="margin-top:8px">Synthetic traffic can't prove real time savings. Edit assumptions to see sensitivity.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <h3>Waiting on staff <a class="small" href="operator-reviews.html">Open inbox →</a></h3>
+            <table>
+              <tr><th>Request</th><th>Reason</th><th>Waiting</th></tr>
+              <tr><td><span class="mono">REQ-1042</span> Illness exception</td><td><span class="badge b-urgent">Sensitive</span></td><td>26 min</td></tr>
+              <tr><td><span class="mono">REQ-1043</span> Sibling discount</td><td><span class="badge b-pending">Missing policy</span></td><td>14 min</td></tr>
+              <tr><td><span class="mono">REQ-1045</span> Lunch allergen</td><td><span class="badge b-restricted">Restricted</span></td><td>3 min</td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <h3>Knowledge gaps <a class="small" href="operator-replay.html">Gaps &amp; replay →</a></h3>
+            <table>
+              <tr><th>Gap</th><th class="num">Asks</th><th>Status</th></tr>
+              <tr><td>Sibling discount policy</td><td class="num">4</td><td><span class="badge b-pending">Fix published · verify</span></td></tr>
+              <tr><td>Menu for week of Dec 14 not published</td><td class="num">2</td><td><span class="badge b-fail">Open</span></td></tr>
+              <tr><td>Holiday party schedule</td><td class="num">1</td><td><span class="badge b-neutral">Dismissed</span></td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

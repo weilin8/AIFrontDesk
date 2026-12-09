@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineering · Execution trace</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Fictional data · versions, latencies and token counts are placeholders</span><a href="index.html">← All screens</a></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>Engineering: execution trace</h1>
+    <p>Everything a reviewer needs to judge one turn: model, prompt and graph versions; each graph node in order; the exact tool inputs and results; source IDs and versions; guardrail checks; human interrupts; latency and token usage. Only observable inputs and outputs are recorded, never private model reasoning. Traces are reachable only inside the reviewer's own workspace.</p>
+    <div class="req"><span>E-01</span><span>G4</span><span>ADR-0001</span><span>ADR-0002</span><span>ADR-0003</span></div>
+  </header>
+
+  <div class="app">
+    <nav class="side">
+      <div class="brand"><div class="logo">LO</div><div><b>Little Oaks</b><small>Operator console · demo</small></div></div>
+      <a class="nav" href="operator-overview.html">Overview</a>
+      <a class="nav" href="operator-reviews.html">Review inbox <span class="count">5</span></a>
+      <a class="nav" href="operator-knowledge.html">Knowledge</a>
+      <a class="nav" href="operator-replay.html">Gaps &amp; replay <span class="count">2</span></a>
+      <div class="group">Engineering</div>
+      <a class="nav active" href="eng-trace.html">Traces</a>
+      <a class="nav" href="eng-evals.html">Evaluations</a>
+      <div class="foot">Workspace <span class="mono">ws_7c2…</span></div>
+    </nav>
+
+    <section class="main">
+      <div class="topbar"><h2>Trace <span class="mono">tr_5d8e…a41</span></h2><span class="badge b-answered">answered</span><span class="ws">Dec 8, 8:05:12 AM PT</span></div>
+      <div class="content">
+
+        <div class="grid-4">
+          <div class="kpi"><div class="k">Total latency</div><div class="v">2.4 s</div><div class="s">excl. human wait</div></div>
+          <div class="kpi"><div class="k">Tool calls</div><div class="v">3</div><div class="s">limit 5 · 0 retries</div></div>
+          <div class="kpi"><div class="k">Tokens</div><div class="v">2,184</div><div class="s">1,902 in · 282 out</div></div>
+          <div class="kpi"><div class="k">Guardrails</div><div class="v" style="color:var(--oak)">6 / 6</div><div class="s">passed</div></div>
+        </div>
+
+        <div class="panel">
+          <h3>Turn</h3>
+          <div class="grid-2">
+            <div><p class="small muted">Parent input (redacted)</p><p class="quote">I forgot to pack lunch today 😩 can you guys give a backup lunch?</p></div>
+            <div><p class="small muted">Response</p><p class="quote">Yes. Little Oaks is open today (7:00 AM – 6:00 PM) and provides a backup lunch… <a href="parent-backup-lunch.html">view in chat</a></p></div>
+          </div>
+          <dl class="kv" style="grid-template-columns:repeat(4,auto 1fr);margin-top:12px">
+            <dt>Model</dt><dd class="mono">provider/model-id@pinned</dd>
+            <dt>Prompt</dt><dd class="mono">frontdesk-system v0.3.1</dd>
+            <dt>Graph</dt><dd class="mono">frontdesk-graph v0.2.0</dd>
+            <dt>Intent · risk</dt><dd>meals · low</dd>
+          </dl>
+        </div>
+
+        <div class="grid-2" style="grid-template-columns:1.2fr 1fr">
+          <div class="panel">
+            <h3>Graph execution <small>node · result · duration</small></h3>
+            <ol class="timeline">
+              <li><span class="node"></span><div class="row1"><b>ingress</b><span class="badge b-ok">ok</span><span class="ms">4 ms</span></div><div class="detail">Scope from session: workspace <span class="mono">ws_7c2…</span>, center <span class="mono">ctr_lo…</span>, role parent, tz America/Los_Angeles</div></li>
+              <li><span class="node"></span><div class="row1"><b>assessRisk</b><span class="badge b-ok">allowed</span><span class="ms">410 ms</span></div><div class="detail">intent=meals · urgency=none · injection_indicators=none</div></li>
+              <li><span class="node"></span><div class="row1"><b>collectEvidence</b><span class="badge b-ok">3 tools</span><span class="ms">186 ms</span></div>
+                <div class="detail"><b>PolicySearch</b> <span class="badge b-ok">ok</span> · <b>Calendar</b> <span class="badge b-ok">ok</span> · <b>Meals</b> <span class="badge b-ok">ok</span></div>
+                <details class="sources"><summary>Meals tool call</summary>
+<pre class="json">request  { "date": "2026-12-08", "meal": "lunch" }
+response { "status": "ok",
+           "data": { "items": ["Turkey &amp; cheese wrap", "Apple slices", "Milk"],
+                     "vegetarian": "Bean &amp; cheese wrap" },
+           "sourceRef": { "type": "menu", "recordId": "menu_wk_1207",
+                          "version": 1, "effective": "2026-12-07/2026-12-11" },
+           "observedAt": "2026-12-08T16:05:12.311Z" }</pre>
+                </details>
+              </li>
+              <li><span class="node"></span><div class="row1"><b>propose</b><span class="badge b-ok">ok</span><span class="ms">1,640 ms</span></div><div class="detail">Draft response with 3 citations · 282 output tokens</div></li>
+              <li><span class="node"></span><div class="row1"><b>validate</b><span class="badge b-ok">6 passed</span><span class="ms">22 ms</span></div><div class="detail">See guardrails →</div></li>
+              <li><span class="node gray"></span><div class="row1"><b>reviewOrConfirm</b><span class="badge b-neutral">skipped</span><span class="ms">–</span></div><div class="detail">No action or staff judgment required</div></li>
+              <li><span class="node"></span><div class="row1"><b>respond</b><span class="badge b-answered">answered</span><span class="ms">9 ms</span></div></li>
+              <li><span class="node"></span><div class="row1"><b>record</b><span class="badge b-ok">persisted</span><span class="ms">31 ms</span></div><div class="detail">Trace and source refs written; checkpoint <span class="mono">cp_…e07</span></div></li>
+            </ol>
+            <div class="notice lock small"><span>🔒</span><span>Private model reasoning is not captured or shown. Only inputs, tool I/O, outputs and checks.</span></div>
+          </div>
+
+          <div class="stack">
+            <div class="panel">
+              <h3>Sources cited</h3>
+              <table>
+                <tr><th>Source</th><th>Record · version</th><th>Resolves</th></tr>
+                <tr><td>Meals &amp; Backup Lunch Policy</td><td class="mono">pol_meals · v2</td><td><span class="badge b-ok">✓</span></td></tr>
+                <tr><td>2026–27 School Calendar</td><td class="mono">cal_2627 · v4</td><td><span class="badge b-ok">✓</span></td></tr>
+                <tr><td>Menu · week of Dec 7</td><td class="mono">menu_wk_1207 · v1</td><td><span class="badge b-ok">✓</span></td></tr>
+              </table>
+            </div>
+            <div class="panel">
+              <h3>Guardrails</h3>
+              <table>
+                <tr><td>Citations resolve to retrieved, published versions</td><td><span class="badge b-ok">pass</span></td></tr>
+                <tr><td>Structured facts match tool data ($6, hours, menu items)</td><td><span class="badge b-ok">pass</span></td></tr>
+                <tr><td>No allergen-safety certification</td><td><span class="badge b-ok">pass</span></td></tr>
+                <tr><td>No claimed action without receipt</td><td><span class="badge b-ok">pass</span></td></tr>
+                <tr><td>Scope: all records in caller's workspace</td><td><span class="badge b-ok">pass</span></td></tr>
+                <tr><td>Retrieved content treated as data, not instructions</td><td><span class="badge b-ok">pass</span></td></tr>
+              </table>
+            </div>
+            <div class="panel">
+              <h3>Human interrupts <small>for a review or booking turn</small></h3>
+              <p class="small muted">None on this turn. For REQ-1042 this panel shows: interrupt created → approval ID, reviewer role, payload hash, expiry, source versions at approval → resume result.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

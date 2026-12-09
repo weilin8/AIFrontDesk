@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parent chat · Tour booking</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Fictional Little Oaks Preschool data · nothing here is measured or real</span><a href="index.html">← All screens</a></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>Parent chat: booking a tour</h1>
+    <p>Slots come from the tour tool, shown as big tap targets with the timezone stated once. Nothing is booked until the parent taps Confirm. The server re-checks the slot and books exactly once; a repeat tap returns the same receipt. A slot taken in the meantime gets a short notice and fresh options.</p>
+    <div class="req"><span>P-06</span><span>Journey 5</span><span>ADR-0001</span></div>
+  </header>
+
+  <section class="board">
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>2:10</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">can I tour the school this week?</div>
+          <div class="msg bot wide">
+            <p>Open times this week (Pacific):</p>
+            <div class="slot-list">
+              <div class="slot"><b>Thu, Dec 10 · 9:30 AM</b></div>
+              <div class="slot selected"><b>Thu, Dec 10 · 4:00 PM</b><span>✓</span></div>
+              <div class="slot"><b>Fri, Dec 11 · 10:00 AM</b></div>
+            </div>
+          </div>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">1</span><b>Pick a time.</b> Slots are the message. Tours are 30 minutes, so that detail moves to the confirm step.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>2:11</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">Thu, Dec 10 · 4:00 PM</div>
+          <div class="card pending">
+            <h4>Confirm your tour</h4>
+            <p class="headline" style="font-size:18px">Thursday, December 10</p>
+            <p>4:00 – 4:30 PM Pacific Time</p>
+            <p class="small muted" style="margin-top:8px">Demo booking. No real appointment is made.</p>
+            <div class="btn-row"><button class="btn">Confirm</button><button class="btn ghost">Change</button></div>
+          </div>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">2</span><b>Explicit confirmation.</b> The graph pauses here. Full weekday, date, time range and timezone, then two buttons. Nothing else on screen competes.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>2:11</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="card done">
+            <h4>✓ Tour booked</h4>
+            <p>Thu, Dec 10 · 4:00 PM PT</p>
+            <p class="small muted" style="margin-top:6px">Receipt <span class="mono">TOUR-7F3K-2Q</span></p>
+            <div class="btn-row"><button class="btn ghost">Add to calendar</button><button class="btn danger">Cancel</button></div>
+          </div>
+          <div class="msg bot">See you Thursday! Staff will meet you at the front entrance.</div>
+          <div class="msg user">I tapped confirm twice, is that ok?</div>
+          <div class="msg bot">Yes, you have just one tour booked.</div>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">3</span><b>Receipt, booked once.</b> The receipt ID comes from the booking transaction, not the model. A duplicate confirm returns the same receipt.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>2:14</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <span class="day">Variant · slot taken before confirm</span>
+          <div class="card restricted">
+            <h4>That time was just taken</h4>
+            <p>Nothing was booked. Here's what's still open:</p>
+            <div class="slot-list">
+              <div class="slot"><b>Thu, Dec 10 · 9:30 AM</b></div>
+              <div class="slot"><b>Fri, Dec 11 · 10:00 AM</b></div>
+            </div>
+          </div>
+          <span class="day">Variant · booking result unknown</span>
+          <div class="error-note" role="alert"><span>⚠︎</span><span>Checking whether your tour was booked…</span></div>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">4</span><b>Stale slot and unknown outcome.</b> Short notice plus fresh options. An unknown write result is never shown as success; it is reconciled before any retry.</p>
+    </div>
+
+  </section>
+</main>
+</body>
+</html>

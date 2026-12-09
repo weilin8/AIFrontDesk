@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operator · Knowledge editor</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Fictional Little Oaks Preschool data · nothing here is measured or real</span><a href="index.html">← All screens</a></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>Operator console: knowledge editor and publishing</h1>
+    <p>Staff own everything the assistant can say. Policies, calendar, tuition, menus and tour slots are edited as structured records with validation. Nothing goes live without an explicit publish step. Every publish creates a new immutable version; old versions stay attached to the conversations that used them.</p>
+    <div class="req"><span>O-01</span><span>O-06 (P1 rollback)</span><span>ADR-0004</span><span>ADR-0006</span></div>
+  </header>
+
+  <div class="app">
+    <nav class="side">
+      <div class="brand"><div class="logo">LO</div><div><b>Little Oaks</b><small>Operator console · demo</small></div></div>
+      <a class="nav" href="operator-overview.html">Overview</a>
+      <a class="nav" href="operator-reviews.html">Review inbox <span class="count">5</span></a>
+      <a class="nav active" href="operator-knowledge.html">Knowledge</a>
+      <a class="nav" href="operator-replay.html">Gaps &amp; replay <span class="count">2</span></a>
+      <div class="group">Engineering</div>
+      <a class="nav" href="eng-trace.html">Traces</a>
+      <a class="nav" href="eng-evals.html">Evaluations</a>
+      <div class="foot">Signed in as <b>Director (demo)</b></div>
+    </nav>
+
+    <section class="main">
+      <div class="topbar"><h2>Knowledge</h2><button class="btn secondary">+ New policy</button></div>
+      <div class="content">
+        <div class="tabs">
+          <span class="tab active">Policies · 6</span><span class="tab">Calendar</span><span class="tab">Tuition</span><span class="tab">Menus</span><span class="tab">Tour slots</span>
+        </div>
+
+        <div class="split">
+          <div class="panel" style="padding:8px 6px">
+            <table>
+              <tr><th>Policy</th><th>Status</th></tr>
+              <tr class="sel"><td><b>Sibling Discount</b><br><span class="small muted">Tuition · new</span></td><td><span class="badge b-draft">Draft</span></td></tr>
+              <tr><td><b>Health &amp; Illness</b><br><span class="small muted">Health · v3</span></td><td><span class="badge b-published">Published</span></td></tr>
+              <tr><td><b>Meals &amp; Backup Lunch</b><br><span class="small muted">Meals · v2</span></td><td><span class="badge b-published">Published</span></td></tr>
+              <tr><td><b>Food Allergy</b><br><span class="small muted">Health · v1</span></td><td><span class="badge b-published">Published</span></td></tr>
+              <tr><td><b>Late Pickup Fees</b><br><span class="small muted">Billing · v2</span></td><td><span class="badge b-published">Published</span></td></tr>
+              <tr><td><b>Tours &amp; Visits</b><br><span class="small muted">Admissions · v1</span></td><td><span class="badge b-published">Published</span></td></tr>
+            </table>
+          </div>
+
+          <div class="modal-wrap">
+            <div class="panel">
+              <h3>Sibling Discount <span class="badge b-draft">Draft · not visible to parents</span></h3>
+              <div class="grid-2">
+                <div class="field"><label>Title</label><div class="input-box">Sibling Discount</div></div>
+                <div class="field"><label>Category</label><div class="input-box">Tuition &amp; billing</div></div>
+              </div>
+              <div class="grid-2">
+                <div class="field"><label>Effective from</label><div class="input-box">Dec 8, 2026</div></div>
+                <div class="field"><label>Effective until</label><div class="input-box invalid">Nov 30, 2026</div><span class="err">End date must be after the start date.</span></div>
+              </div>
+              <div class="field"><label>Audience</label><div class="input-box">Enrolled and prospective families</div></div>
+              <div class="field">
+                <label>Policy text (what the assistant may quote)</label>
+                <div class="input-box area">Families with two or more children enrolled at Little Oaks receive a 10% discount on tuition for each additional child. The discount applies to the lower-tuition program and cannot be combined with other tuition discounts.</div>
+                <span class="help">Write it the way you'd want it quoted. The assistant won't add facts that aren't here.</span>
+              </div>
+              <div class="row"><button class="btn ghost">Discard draft</button><span class="spacer"></span><button class="btn secondary">Save draft</button><button class="btn" disabled>Review &amp; publish</button></div>
+            </div>
+
+            <div class="modal-scrim">
+              <div class="modal">
+                <h3>Publish "Sibling Discount" v1?</h3>
+                <p class="small muted">Once published, parents' next questions will use this version. Earlier conversations keep pointing to the version they used.</p>
+                <div class="quote" style="margin:12px 0">Families with two or more children enrolled at Little Oaks receive a <span class="diff-new">10% discount</span> on tuition for each additional child…</div>
+                <dl class="kv"><dt>Version</dt><dd>v1 (new)</dd><dt>Effective</dt><dd>Dec 8, 2026 → no end date</dd><dt>Publisher</dt><dd>Director (demo)</dd></dl>
+                <div class="check"><span class="box on">✓</span><span>I've checked these facts and I'm authorized to publish this for Little Oaks.</span></div>
+                <div class="notice info small"><span>ℹ︎</span><span>This text was written by staff. AI-suggested drafts must be reviewed the same way and are never auto-published.</span></div>
+                <div class="btn-row"><button class="btn ghost">Cancel</button><button class="btn">Publish v1</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="caption" style="max-width:none;margin-top:-6px">Two states in one frame: <b>behind</b>, the draft editor blocking publish on a validation error; <b>overlay</b>, the explicit publish confirmation after the end date is cleared.</p>
+
+        <div class="panel">
+          <h3>Version history · Health &amp; Illness <small>versions are never overwritten</small></h3>
+          <table>
+            <tr><th>Version</th><th>Published</th><th>By</th><th>Change</th><th class="num">Used in conversations</th><th></th></tr>
+            <tr><td><span class="badge b-published">v3 · current</span></td><td>Sep 1, 2026</td><td>Director (demo)</td><td>Fever-free window 24 h <span class="muted">(was 48 h)</span></td><td class="num">14</td><td><a href="#" class="small">View</a></td></tr>
+            <tr><td><span class="badge b-neutral">v2</span></td><td>Jan 6, 2026</td><td>Director (demo)</td><td>Added vomiting/diarrhea guidance</td><td class="num">31</td><td><a href="#" class="small">View</a> · <a href="#" class="small">Restore as v4</a></td></tr>
+            <tr><td><span class="badge b-neutral">v1</span></td><td>Aug 15, 2025</td><td>Seed</td><td>Initial</td><td class="num">0</td><td><a href="#" class="small">View</a></td></tr>
+          </table>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <h3>Tuition <small>structured, exact values</small></h3>
+            <table>
+              <tr><th>Program</th><th>Schedule</th><th class="num">Monthly</th><th>Valid</th></tr>
+              <tr><td>Infant</td><td>Full-time</td><td class="num">$2,150</td><td>2026–27</td></tr>
+              <tr><td>Infant</td><td>Part-time (3d)</td><td class="num">$1,480</td><td>2026–27</td></tr>
+              <tr><td>Toddler</td><td>Full-time</td><td class="num">$1,940</td><td>2026–27</td></tr>
+              <tr><td>Toddler</td><td>Part-time (3d)</td><td class="num">$1,320</td><td>2026–27</td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <h3>Tour slots · next 7 days <small>Pacific Time</small></h3>
+            <table>
+              <tr><th>Date</th><th>Time</th><th>Status</th></tr>
+              <tr><td>Thu, Dec 10</td><td>9:30 AM</td><td><span class="badge b-ok">Open</span></td></tr>
+              <tr><td>Thu, Dec 10</td><td>4:00 PM</td><td><span class="badge b-staff">Booked · TOUR-7F3K-2Q</span></td></tr>
+              <tr><td>Fri, Dec 11</td><td>10:00 AM</td><td><span class="badge b-ok">Open</span></td></tr>
+              <tr><td>Mon, Dec 14</td><td>9:30 AM</td><td><span class="badge b-neutral">Closed by staff</span></td></tr>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

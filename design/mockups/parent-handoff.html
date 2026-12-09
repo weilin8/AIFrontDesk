@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parent chat · Sensitive requests and staff handoff</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Fictional Little Oaks Preschool data · nothing here is measured or real</span><a href="index.html">← All screens</a></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>Parent chat: sensitive requests, staff handoff and urgent safety</h1>
+    <p>Illness questions get the policy in one line, never an individual clearance. Exceptions go to staff, and a slim status bar stays above the composer until staff reply. Missing policies are handed off, not guessed. Urgent messages skip everything. Pickup changes get a fixed, short refusal.</p>
+    <div class="req"><span>P-04</span><span>P-05</span><span>P-07</span><span>Journey 4</span><span>Journey 6</span></div>
+  </header>
+
+  <section class="board">
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>7:02</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">he had a low fever last night but he's fine now. can he come in today?</div>
+          <div class="msg bot wide"><p>I'm sorry, that's a tough morning. I can't clear a child to attend, but the policy is:</p><p class="headline" style="font-size:17px">24 hours fever-free, without fever medicine</p></div>
+          <button class="src-link">Health &amp; Illness Policy</button>
+          <div class="quick"><span class="chip">Ask the director for an exception</span></div>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">1</span><b>Policy now.</b> Empathy in a few words, the rule as the headline, and one chip to ask for an exception.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>7:03</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">Ask the director for an exception</div>
+          <div class="msg bot">Sent. You can close this page; the director's answer will appear here.</div>
+        </div>
+        <div class="pending-bar"><span class="dot"></span><span>Waiting for staff · <span class="mono">REQ-1042</span></span></div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">2</span><b>Handed off.</b> One sentence confirms it. The status lives in a slim bar above the composer instead of a big card in the thread.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>7:31</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <span class="day">Director replied · 7:29 AM</span>
+          <div class="msg staff wide"><span class="label">Little Oaks staff</span><p>Thanks for checking. Since it hasn't been 24 hours, we can't make an exception today. Hope he feels great. See you tomorrow if he stays fever-free!</p></div>
+          <div class="quick"><span class="chip ghost">👍</span><span class="chip ghost">👎</span></div>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">3</span><b>Staff reply.</b> Purple bubble and "Little Oaks staff" label make it clearly different from the AI. The pending bar is gone.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>1:15</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">is there a sibling discount?</div>
+          <div class="msg bot">I don't see a published sibling discount policy, so I won't guess.</div>
+          <div class="quick"><span class="chip">Ask staff</span></div>
+          <span class="day">Later, after staff publish a policy</span>
+          <div class="msg user">is there a sibling discount?</div>
+          <div class="msg bot wide"><p class="headline">Yes, 10% off</p><p>For each additional enrolled child.</p></div>
+          <button class="src-link">Sibling Discount Policy · new</button>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">4</span><b>Missing, then fixed.</b> A one-line abstain plus handoff. After staff publish v1, the same question is answered from the new source.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>3:48</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">my daughter swallowed a button battery</div>
+          <div class="card urgent" role="alert">
+            <p class="headline" style="color:var(--red)">Call 911 now</p>
+            <p style="margin-top:4px">This is an emergency. Don't wait for symptoms.</p>
+            <div class="btn-row"><button class="btn" style="background:var(--red);border-color:var(--red)">Call 911</button></div>
+            <p class="small" style="margin-top:10px">Poison Control: <b>1-800-222-1222</b></p>
+          </div>
+          <p class="toast">I can't contact emergency services for you.</p>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">5</span><b>Urgent.</b> Renders immediately, before any tool or review step. One action, big. It never promises dispatch.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>4:02</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">can my sister pick her up today?</div>
+          <div class="msg bot wide"><p>I can't change pickup permissions. For safety, please call the front desk or update your pickup list in the parent app.</p></div>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">6</span><b>Restricted.</b> Pickup, custody and child records have no tool at all. A fixed two-sentence reply with the right next step.</p>
+    </div>
+
+  </section>
+</main>
+</body>
+</html>

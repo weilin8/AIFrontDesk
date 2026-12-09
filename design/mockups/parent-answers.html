@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parent chat · Grounded answers and clarification</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Fictional Little Oaks Preschool data · nothing here is measured or real</span><a href="index.html">← All screens</a></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>Parent chat: grounded answers, clarification, loading and error</h1>
+    <p>Short answers first: the exact value up top, details as scannable rows, and the source as a single tappable line under the bubble. Tapping it opens a sheet with title, version and date. Ambiguous questions get one short question with tap-to-answer chips.</p>
+    <div class="req"><span>P-01</span><span>P-02</span><span>P-04</span><span>Journey 1</span><span>Journey 3</span></div>
+  </header>
+
+  <section class="board">
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg bot">Hi! I'm Little Oaks' AI assistant. Ask me about hours, tuition, meals or tours.</div>
+          <div class="msg user">are you open on veterans day next year?</div>
+          <div class="msg bot wide"><p class="headline">Closed Thu, Nov 11, 2027</p><p>Veterans Day. We reopen Friday at 7:00 AM.</p></div>
+          <button class="src-link">2027–28 Calendar</button>
+          <div class="msg user">and infant tuition?</div>
+          <div class="msg bot wide">
+            <p>Infant program, 2026–27:</p>
+            <div class="facts"><div><span>Full-time</span><b>$2,150/mo</b></div><div><span>Part-time (3 days)</span><b>$1,480/mo</b></div></div>
+          </div>
+          <button class="src-link">Tuition Rates 2026–27</button>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">1</span><b>Answer first.</b> The key fact is the headline; supporting detail is a sentence or a few rows. The source is one line under the bubble, not inside it.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>9:42</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">are you open on veterans day next year?</div>
+          <div class="msg bot wide"><p class="headline">Closed Thu, Nov 11, 2027</p><p>Veterans Day. We reopen Friday at 7:00 AM.</p></div>
+          <button class="src-link">2027–28 Calendar</button>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+        <div class="sheet-scrim">
+          <div class="sheet" role="dialog" aria-label="Sources">
+            <div class="grab"></div>
+            <h4>Where this answer came from</h4>
+            <p class="small muted">Published by Little Oaks staff</p>
+            <div class="src"><span class="ico cal">C</span><div><b>2027–28 School Calendar</b><small>Version 3 · published Nov 2, 2026</small><small>Covers Aug 2027 – Jul 2028</small></div></div>
+            <div class="btn-row"><button class="btn secondary">Done</button></div>
+          </div>
+        </div>
+      </div>
+      <p class="caption"><span class="step">2</span><b>Source detail on demand.</b> Tapping the source line opens a bottom sheet with title, version, publish date and coverage. The chat itself stays uncluttered.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>9:44</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">how much is tuition?</div>
+          <div class="msg bot">Which program?</div>
+          <div class="quick"><span class="chip" aria-label="Infant, 6 weeks to 17 months">Infant</span><span class="chip solid" aria-label="Toddler, 18 months to 2 years">Toddler</span><span class="chip" aria-label="Preschool, 3 to 5 years">Preschool</span></div>
+          <div class="msg user">Toddler</div>
+          <div class="msg bot wide">
+            <p>Toddler program, 2026–27:</p>
+            <div class="facts"><div><span>Full-time</span><b>$1,940/mo</b></div><div><span>Part-time (3 days)</span><b>$1,320/mo</b></div></div>
+          </div>
+          <button class="src-link">Tuition Rates 2026–27</button>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">3</span><b>One short clarifying question.</b> Two words plus chips instead of a paragraph. Age ranges live in the chip's accessible label, not on screen.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>9:46</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">what about 2028?</div>
+          <div class="msg bot">I don't have 2028 rates yet, so I won't guess.</div>
+          <div class="quick"><span class="chip">Ask staff</span></div>
+          <div class="msg user">are you open dec 24?</div>
+          <div class="msg bot" role="status" aria-live="polite" aria-label="Checking the calendar"><span class="typing"><i></i><i></i><i></i></span></div>
+          <p class="toast" style="align-self:flex-start;margin:-8px 0 0 8px">Checking the calendar…</p>
+        </div>
+        <div class="composer"><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">4</span><b>Abstain, briefly. Then loading.</b> One sentence and a handoff chip when data isn't published. Typing dots and a short status line while tools run.</p>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="statusbar"><span>9:46</span><span>●●● ▮</span></div>
+        <div class="chat-head"><div class="logo">LO</div><div class="who"><b>Little Oaks Preschool</b><small>AI assistant · demo data</small></div></div>
+        <div class="thread">
+          <div class="msg user">are you open dec 24?</div>
+          <div class="error-note" role="alert"><span>⚠︎</span><span>Couldn't check the calendar right now.</span><button class="btn danger">Retry</button></div>
+          <div class="quick"><span class="chip">Ask staff instead</span></div>
+        </div>
+        <div class="composer"><p class="hint">Please don't share names, health details or contact info.</p><div class="row"><div class="input">Ask a question…</div><button class="send" aria-label="Send">↑</button></div></div>
+      </div>
+      <p class="caption"><span class="step">5</span><b>Error.</b> One line, a retry and a way out. No guessed answer. The privacy hint sits quietly above the composer instead of in the conversation.</p>
+    </div>
+
+  </section>
+</main>
+</body>
+</html>

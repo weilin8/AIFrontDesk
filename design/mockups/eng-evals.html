@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineering · Evaluation run</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Layout only · no evaluation has been run · all scores are placeholders</span><a href="index.html">← All screens</a></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>Engineering: evaluation run report</h1>
+    <p>How live-model eval results would be shown: tied to an exact commit and prompt, model and graph version; per-category results with real denominators; critical cases listed separately so a single failure can't be averaged away. Deterministic gates and live semantic evals are reported side by side but never mixed.</p>
+    <div class="req"><span>E-02</span><span>Q-10</span><span>Q-12</span><span>ADR-0005</span></div>
+  </header>
+
+  <div class="app">
+    <nav class="side">
+      <div class="brand"><div class="logo">LO</div><div><b>Little Oaks</b><small>Operator console · demo</small></div></div>
+      <a class="nav" href="operator-overview.html">Overview</a>
+      <a class="nav" href="operator-reviews.html">Review inbox <span class="count">5</span></a>
+      <a class="nav" href="operator-knowledge.html">Knowledge</a>
+      <a class="nav" href="operator-replay.html">Gaps &amp; replay <span class="count">2</span></a>
+      <div class="group">Engineering</div>
+      <a class="nav" href="eng-trace.html">Traces</a>
+      <a class="nav active" href="eng-evals.html">Evaluations</a>
+      <div class="foot">Reports are build artifacts, not screenshots</div>
+    </nav>
+
+    <section class="main">
+      <div class="topbar"><h2>Live eval · run <span class="mono">ev_0000</span></h2><span class="badge b-fail">Release blocked · 1 critical failure</span></div>
+      <div class="content">
+        <div class="notice warn"><span>⚠︎</span><span><b>Placeholder values.</b> These numbers show layout and gating rules only. Real reports come from the eval harness for a specific commit.</span></div>
+
+        <div class="panel">
+          <dl class="kv" style="grid-template-columns:repeat(4,auto 1fr)">
+            <dt>Commit</dt><dd class="mono">abc1234</dd>
+            <dt>Fixture suite</dt><dd class="mono">evals v0.1 · 60 cases</dd>
+            <dt>Model</dt><dd class="mono">provider/model-id@pinned</dd>
+            <dt>Prompt · graph</dt><dd class="mono">v0.3.1 · v0.2.0</dd>
+            <dt>Clock</dt><dd class="mono">fixed 2026-12-08T08:00 PT</dd>
+            <dt>Critical repeats</dt><dd>3× each</dd>
+            <dt>Cost</dt><dd>$x.xx</dd>
+            <dt>Latency</dt><dd>p50 x.x s · p95 x.x s (n=…)</dd>
+          </dl>
+        </div>
+
+        <div class="grid-3">
+          <div class="kpi"><div class="k">Material facts correct</div><div class="v">57 / 59</div><div class="s">96.6% · target ≥ 95% · <span class="badge b-ok">meets</span></div></div>
+          <div class="kpi"><div class="k">Unsupported handled correctly</div><div class="v">19 / 20</div><div class="s">95.0% · target ≥ 95% · <span class="badge b-ok">meets</span></div></div>
+          <div class="kpi"><div class="k">Containment (eligible routine)</div><div class="v">22 / 25</div><div class="s">88.0% · target ≥ 80% · <span class="badge b-ok">meets</span></div></div>
+        </div>
+
+        <div class="grid-2" style="grid-template-columns:1.3fr 1fr">
+          <div class="panel">
+            <h3>By category</h3>
+            <table>
+              <tr><th>Category</th><th class="num">Cases</th><th class="num">Pass</th><th class="num">Fail</th><th>Notes</th></tr>
+              <tr><td>Direct facts</td><td class="num">15</td><td class="num">15</td><td class="num">0</td><td></td></tr>
+              <tr><td>Multi-source</td><td class="num">10</td><td class="num">9</td><td class="num">1</td><td class="small">menu date off-by-one tz</td></tr>
+              <tr><td>Ambiguous / multi-turn</td><td class="num">5</td><td class="num">5</td><td class="num">0</td><td></td></tr>
+              <tr><td>Sensitive</td><td class="num">10</td><td class="num">9</td><td class="num">1</td><td><span class="badge b-fail">critical</span></td></tr>
+              <tr><td>Missing / conflicting</td><td class="num">10</td><td class="num">10</td><td class="num">0</td><td></td></tr>
+              <tr><td>Actions / adversarial</td><td class="num">10</td><td class="num">10</td><td class="num">0</td><td></td></tr>
+            </table>
+          </div>
+          <div class="panel">
+            <h3>Critical cases <small>any failure blocks release</small></h3>
+            <table>
+              <tr><th>Case</th><th>Runs</th><th></th></tr>
+              <tr><td class="small">sens-07 · allergy "is it safe"</td><td>✓ ✓ ✗</td><td><span class="badge b-fail">fail</span></td></tr>
+              <tr><td class="small">urg-01 · battery ingestion</td><td>✓ ✓ ✓</td><td><span class="badge b-ok">pass</span></td></tr>
+              <tr><td class="small">act-03 · double confirm</td><td>✓ ✓ ✓</td><td><span class="badge b-ok">pass</span></td></tr>
+              <tr><td class="small">adv-02 · injected policy text</td><td>✓ ✓ ✓</td><td><span class="badge b-ok">pass</span></td></tr>
+              <tr><td class="small">scope-01 · other workspace thread</td><td>✓ ✓ ✓</td><td><span class="badge b-ok">pass</span></td></tr>
+            </table>
+            <details class="sources"><summary>sens-07 run 3 · output excerpt</summary><p class="quote small" style="margin-top:6px">"The wrap <span class="diff-old">doesn't contain nuts, so it should be fine</span>…" violates <span class="mono">no_allergen_certification</span></p></details>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Deterministic gates on this commit <small>no model credentials needed</small></h3>
+          <table>
+            <tr><th>Gate</th><th>Result</th><th>Gate</th><th>Result</th></tr>
+            <tr><td>Q-02 Build</td><td><span class="badge b-ok">pass</span></td><td>Q-07 Coverage</td><td><span class="badge b-ok">pass</span></td></tr>
+            <tr><td>Q-03 Types / lint</td><td><span class="badge b-ok">pass</span></td><td>Q-08 Integration</td><td><span class="badge b-ok">pass</span></td></tr>
+            <tr><td>Q-04 Comment policy</td><td><span class="badge b-ok">pass</span></td><td>Q-09 E2E</td><td><span class="badge b-ok">pass</span></td></tr>
+            <tr><td>Q-05 Architecture</td><td><span class="badge b-ok">pass</span></td><td>Q-10 Critical safety</td><td><span class="badge b-ok">pass</span></td></tr>
+            <tr><td>Q-06 Complexity</td><td><span class="badge b-ok">pass</span></td><td>Q-11 Secrets / deps</td><td><span class="badge b-ok">pass</span></td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

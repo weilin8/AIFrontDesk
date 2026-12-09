@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operator · Gaps and replay</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Fictional Little Oaks Preschool data · nothing here is measured or real</span><a href="index.html">← All screens</a></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>Operator console: knowledge gap → publish → replay → verify</h1>
+    <p>The improvement loop. A question the assistant couldn't answer becomes a gap. Staff publish a fix, then replay the original question in read-only mode against current knowledge. The original conversation and trace are never changed. Staff compare before and after, and only then mark the gap resolved.</p>
+    <div class="req"><span>O-03</span><span>O-05 (P1 copilot)</span><span>ADR-0006</span><span>Journey 6</span></div>
+  </header>
+
+  <div class="app">
+    <nav class="side">
+      <div class="brand"><div class="logo">LO</div><div><b>Little Oaks</b><small>Operator console · demo</small></div></div>
+      <a class="nav" href="operator-overview.html">Overview</a>
+      <a class="nav" href="operator-reviews.html">Review inbox <span class="count">5</span></a>
+      <a class="nav" href="operator-knowledge.html">Knowledge</a>
+      <a class="nav active" href="operator-replay.html">Gaps &amp; replay <span class="count">2</span></a>
+      <div class="group">Engineering</div>
+      <a class="nav" href="eng-trace.html">Traces</a>
+      <a class="nav" href="eng-evals.html">Evaluations</a>
+      <div class="foot">Signed in as <b>Director (demo)</b></div>
+    </nav>
+
+    <section class="main">
+      <div class="topbar"><h2>Gap: sibling discount</h2><span class="badge b-pending">Fix published · awaiting your check</span></div>
+      <div class="content">
+
+        <div class="panel">
+          <h3>Progress</h3>
+          <ol class="timeline">
+            <li><span class="node"></span><div class="row1"><b>Flagged</b><span class="small muted">Dec 8, 1:15 PM · 4 parents asked</span></div><div class="detail">Outcome <span class="badge b-pending">staff_review_pending</span> · reason <span class="mono">policy_not_found</span></div></li>
+            <li><span class="node"></span><div class="row1"><b>Fix published</b><span class="small muted">Dec 8, 1:42 PM · Director (demo)</span></div><div class="detail">Sibling Discount Policy v1 · <a href="operator-knowledge.html">view</a></div></li>
+            <li><span class="node"></span><div class="row1"><b>Replayed (read-only)</b><span class="small muted">Dec 8, 1:43 PM</span></div><div class="detail">Fresh state, current knowledge. No bookings, reviews or messages created.</div></li>
+            <li><span class="node wait"></span><div class="row1"><b>Verify &amp; resolve</b><span class="small muted">waiting on you</span></div></li>
+          </ol>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <h3>Before · original conversation <span class="badge b-neutral">🔒 Immutable</span></h3>
+            <p class="small muted">Parent asked · Dec 8, 1:15 PM · trace <a class="mono" href="eng-trace.html">tr_9b1…</a></p>
+            <p class="quote">is there a sibling discount? my younger one would start in march</p>
+            <p class="small muted" style="margin-top:10px">Assistant replied</p>
+            <div class="msg bot" style="max-width:100%"><p>I couldn't find a published policy about sibling discounts, so I don't want to guess. I can ask staff for you.</p></div>
+            <dl class="kv"><dt>Outcome</dt><dd><span class="badge b-pending">staff_review_pending</span></dd><dt>Sources</dt><dd class="muted">none found (PolicySearch: not_found)</dd><dt>Knowledge</dt><dd>as of Dec 8, 1:15 PM</dd></dl>
+          </div>
+
+          <div class="panel" style="border:2px solid var(--oak)">
+            <h3>After · replay <span class="badge b-answered">Read-only</span></h3>
+            <p class="small muted">Replayed · Dec 8, 1:43 PM · trace <a class="mono" href="eng-trace.html">tr_c40…</a> (replay)</p>
+            <p class="quote">is there a sibling discount? my younger one would start in march</p>
+            <p class="small muted" style="margin-top:10px">Assistant would reply</p>
+            <div class="msg bot" style="max-width:100%"><p>Yes. Families with two or more children enrolled get <span class="fact">10% off tuition for each additional child</span>. It applies to the lower-tuition program, so it would apply to your younger child's tuition starting in March.</p></div>
+            <dl class="kv"><dt>Outcome</dt><dd><span class="badge b-answered">answered</span></dd><dt>Sources</dt><dd>Sibling Discount Policy <span class="mono">v1</span></dd><dt>Side effects</dt><dd>0 writes · 0 messages sent</dd></dl>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Does the new answer look right?</h3>
+          <div class="check"><span class="box on">✓</span><span>The replayed answer matches the policy I published.</span></div>
+          <p class="small muted">Parents with an open request (REQ-1043) still get their answer through the review inbox. Replay never messages anyone.</p>
+          <div class="row" style="margin-top:8px"><button class="btn">Mark resolved</button><button class="btn secondary">Edit policy &amp; replay again</button><span class="spacer"></span><button class="btn ghost">Dismiss gap</button></div>
+        </div>
+
+        <div class="panel" style="border-style:dashed">
+          <h3>Suggested by assistant <span class="badge b-seed">P1 · optional</span></h3>
+          <p class="small">2 open questions look related: <b>"do you give a discount for twins?"</b> and <b>"multiple kids price"</b>. Draft a test case from this gap?</p>
+          <div class="row" style="margin-top:8px"><button class="btn secondary">Group with this gap</button><button class="btn ghost">Draft eval case</button></div>
+          <p class="small muted" style="margin-top:8px">Suggestions never publish anything. Staff review and approve every change.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Front Desk · UX mockups</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Static UX mockups for review · fictional Little Oaks Preschool · not product code</span><span>Dec 8, 2026 · PRD v0.1</span></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>AI Front Desk: UX mockups</h1>
+    <p>Static HTML mockups of the parent chat, the operator console and the engineering views described in <code>docs/PRD.md</code> and <code>docs/HLD.md</code>. They cover all six golden demo journeys. Open any screen; each one lists the requirement IDs it covers. All data is fictional and every number is a placeholder.</p>
+  </header>
+
+  <h2 class="section-title">Parent · mobile chat</h2>
+  <div class="gallery">
+    <a class="tile" href="parent-answers.html"><h3>Grounded answers and clarification</h3><p>Veterans Day closure and infant tuition with citations; ambiguous tuition clarified with chips; out-of-range abstain; loading and error states.</p><div class="req"><span>P-01</span><span>P-02</span><span>P-04</span><span>J1</span><span>J3</span></div></a>
+    <a class="tile" href="parent-backup-lunch.html"><h3>Backup lunch (multi-source)</h3><p>Policy, calendar and menu in one cited answer; allergy follow-up refused safely; partial answer when the menu is missing.</p><div class="req"><span>P-03</span><span>P-05</span><span>J2</span></div></a>
+    <a class="tile" href="parent-tour.html"><h3>Tour booking</h3><p>Real slots in PT, explicit confirmation card, receipt booked exactly once, stale-slot and unknown-outcome variants.</p><div class="req"><span>P-06</span><span>J5</span></div></a>
+    <a class="tile" href="parent-handoff.html"><h3>Sensitive requests and handoff</h3><p>Illness exception to staff with durable status; staff-reviewed reply; sibling-discount gap then fixed; urgent and restricted replies.</p><div class="req"><span>P-04</span><span>P-05</span><span>P-07</span><span>J4</span><span>J6</span></div></a>
+  </div>
+
+  <h2 class="section-title">Operator · desktop console</h2>
+  <div class="gallery">
+    <a class="tile" href="operator-overview.html"><h3>Overview</h3><p>Counts by topic and outcome, waiting reviews, gaps, observed versus seed data, and time-saved estimate with visible assumptions.</p><div class="req"><span>O-04</span></div></a>
+    <a class="tile" href="operator-reviews.html"><h3>Review inbox and decision</h3><p>Unified queue with reasons; approve, edit or reject; locked hard restrictions; blocked unsafe edit.</p><div class="req"><span>O-02</span><span>P-07</span></div></a>
+    <a class="tile" href="operator-knowledge.html"><h3>Knowledge editor</h3><p>Structured policies, tuition and tour slots; validation; explicit publish confirmation; immutable version history.</p><div class="req"><span>O-01</span><span>O-06</span></div></a>
+    <a class="tile" href="operator-replay.html"><h3>Gap → publish → replay</h3><p>Before/after comparison, immutable original, read-only replay with zero side effects, staff verifies before resolving.</p><div class="req"><span>O-03</span><span>O-05</span><span>J6</span></div></a>
+  </div>
+
+  <h2 class="section-title">Engineering reviewer</h2>
+  <div class="gallery">
+    <a class="tile" href="eng-trace.html"><h3>Execution trace</h3><p>Versions, graph nodes in order, tool I/O, cited sources, guardrail results, latency and tokens. No private reasoning.</p><div class="req"><span>E-01</span></div></a>
+    <a class="tile" href="eng-evals.html"><h3>Evaluation report</h3><p>Commit-pinned live eval with real denominators, per-category results, critical cases repeated 3× and deterministic gates.</p><div class="req"><span>E-02</span><span>Q-12</span></div></a>
+  </div>
+
+  <h2 class="section-title">Design principles used</h2>
+  <div class="panel">
+    <ul class="small" style="margin:0;padding-left:18px;line-height:1.7">
+      <li><b>Always disclosed.</b> "AI assistant · demo data" under the center name, and staff replies styled differently from AI replies.</li>
+      <li><b>Short on mobile.</b> One idea per bubble, the key fact as a headline, details as rows, sources as one tappable line that opens a sheet.</li>
+      <li><b>Exact value, then source.</b> Every factual answer links to the published version it came from.</li>
+      <li><b>Abstain out loud.</b> Missing or stale evidence is stated plainly, with a one-tap handoff to staff.</li>
+      <li><b>Nothing happens silently.</b> Writes need an explicit confirmation card; receipts come from the server; pending requests persist above the composer.</li>
+      <li><b>Safety beats flow.</b> Urgent guidance renders first. Restricted topics get fixed replies. Staff can't approve past a locked restriction.</li>
+      <li><b>Operators own knowledge.</b> Drafts, validation, explicit publish, immutable versions and verified replay.</li>
+    </ul>
+  </div>
+</main>
+</body>
+</html>

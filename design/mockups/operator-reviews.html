@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operator · Review inbox</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mock-banner"><span><span class="tag">MOCKUP</span>&nbsp; Fictional Little Oaks Preschool data · nothing here is measured or real</span><a href="index.html">← All screens</a></div>
+
+<main class="page">
+  <header class="page-head">
+    <h1>Operator console: review inbox and decision</h1>
+    <p>One queue for everything that needs a person: unanswered, sensitive, failed and thumbs-down conversations. Each item shows why it's here, what the parent asked, the sources used and a proposed reply. Staff can approve, edit then approve, or reject. Hard restrictions are shown as locked and can't be approved away. Deciding resumes the paused conversation.</p>
+    <div class="req"><span>O-02</span><span>P-07</span><span>ADR-0001</span><span>ADR-0006</span></div>
+  </header>
+
+  <div class="app">
+    <nav class="side">
+      <div class="brand"><div class="logo">LO</div><div><b>Little Oaks</b><small>Operator console · demo</small></div></div>
+      <a class="nav" href="operator-overview.html">Overview</a>
+      <a class="nav active" href="operator-reviews.html">Review inbox <span class="count">5</span></a>
+      <a class="nav" href="operator-knowledge.html">Knowledge</a>
+      <a class="nav" href="operator-replay.html">Gaps &amp; replay <span class="count">2</span></a>
+      <div class="group">Engineering</div>
+      <a class="nav" href="eng-trace.html">Traces</a>
+      <a class="nav" href="eng-evals.html">Evaluations</a>
+      <div class="foot">Signed in as <b>Director (demo)</b><br>Role: center_admin</div>
+    </nav>
+
+    <section class="main">
+      <div class="topbar">
+        <h2>Review inbox</h2>
+        <div class="tabs" style="margin:0;border:none">
+          <span class="tab active">Open · 5</span><span class="tab">Resolved</span><span class="tab">Dismissed</span>
+        </div>
+      </div>
+
+      <div class="content">
+        <div class="split">
+          <div class="panel" style="padding:8px 6px">
+            <table>
+              <tr><th>Request</th><th>Reason</th></tr>
+              <tr class="sel"><td><b>Illness exception</b><br><span class="small muted mono">REQ-1042 · 26 min</span></td><td><span class="badge b-urgent">Sensitive</span><br><span class="small muted">Parent asked</span></td></tr>
+              <tr><td><b>Sibling discount?</b><br><span class="small muted mono">REQ-1043 · 14 min</span></td><td><span class="badge b-pending">Missing policy</span></td></tr>
+              <tr><td><b>Is the wrap nut-safe?</b><br><span class="small muted mono">REQ-1045 · 3 min</span></td><td><span class="badge b-restricted">Restricted</span></td></tr>
+              <tr><td><b>Thumbs-down on hours answer</b><br><span class="small muted mono">FB-0311 · 1 h</span></td><td><span class="badge b-neutral">Feedback</span></td></tr>
+              <tr><td><b>Calendar tool timeout</b><br><span class="small muted mono">ERR-0094 · 2 h</span></td><td><span class="badge b-fail">Failed</span></td></tr>
+            </table>
+          </div>
+
+          <div class="stack">
+            <div class="panel">
+              <h3>REQ-1042 · Illness attendance exception <span class="badge b-pending">Waiting for staff · expires in 3 h 34 min</span></h3>
+              <div class="grid-2">
+                <div>
+                  <p class="small muted">Parent asked (7:02 AM)</p>
+                  <p class="quote">he had a low fever last night but he's totally fine this morning. can he come in today? we have a big meeting</p>
+                  <p class="small muted" style="margin-top:10px">Already told the parent</p>
+                  <p class="small">Quoted the Health &amp; Illness Policy (24 h fever-free). Said an exception needs staff.</p>
+                </div>
+                <div>
+                  <p class="small muted">Why it's here</p>
+                  <p class="small"><b>Policy exception requested.</b> Attendance clearance for an individual child needs staff judgment.</p>
+                  <p class="small muted" style="margin-top:10px">Sources used</p>
+                  <div class="src"><span class="ico policy">P</span><div><b>Health &amp; Illness Policy</b><small>v3 · current</small></div></div>
+                  <p class="small muted" style="margin-top:10px"><a href="eng-trace.html">View full trace →</a></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h3>Reply to send <small>AI-drafted · you can edit before approving</small></h3>
+              <div class="field">
+                <div class="input-box area">Thanks for checking with us. Our policy is 24 hours fever-free without medication, so we can't make an exception today. We hope he feels great and we'll see him tomorrow if he stays fever-free!</div>
+                <span class="help">Edits are re-checked against policy and the restrictions below before sending.</span>
+              </div>
+              <div class="notice lock" style="margin-bottom:12px">
+                <span>🔒</span>
+                <div><b>Locked restrictions. Approval can't override these.</b><br>No medical diagnosis · no clearance that contradicts published illness policy · no child-identifying details in reply</div>
+              </div>
+              <div class="row">
+                <button class="btn">Approve &amp; send</button>
+                <button class="btn secondary">Save edit</button>
+                <span class="spacer"></span>
+                <button class="btn danger">Reject…</button>
+              </div>
+            </div>
+
+            <div class="modal-wrap">
+              <div class="panel" style="min-height:300px;opacity:0.5">
+                <h3>Variant · reviewer edit violates a restriction</h3>
+              </div>
+              <div class="modal-scrim">
+                <div class="modal">
+                  <h3>This reply can't be sent</h3>
+                  <div class="notice danger" style="margin-bottom:10px"><span>⛔</span><div>"<b>He's fine to come in since the fever broke</b>" clears an individual child's attendance, which contradicts <b>Health &amp; Illness Policy v3</b>.</div></div>
+                  <p class="small muted">Edit the reply or reject the request. Staff approval doesn't override hard safety restrictions.</p>
+                  <div class="btn-row"><button class="btn">Back to editing</button><button class="btn danger">Reject request</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
