@@ -1,0 +1,52 @@
+{
+  "name": "ai-front-desk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "architecture": "depcruise --config .dependency-cruiser.cjs --output-type err app src evals scripts tests",
+    "test:unit": "vitest run --coverage",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:e2e": "playwright test",
+    "test:gates": "node scripts/check-gates.mjs",
+    "scan": "node scripts/scan-secrets.mjs && npm audit --omit=dev --audit-level=high",
+    "eval:smoke": "node evals/live.ts --smoke",
+    "eval:live": "node evals/live.ts",
+    "preverify": "node scripts/check-node.mjs",
+    "verify": "python3 scripts/check_governance.py && npm run lint && npm run typecheck && npm run architecture && npm run test:gates && npm run test:unit && npm run test:integration && npm run build && npm run test:e2e && npm run scan"
+  },
+  "dependencies": {
+    "@langchain/core": "1.5.3",
+    "@langchain/langgraph": "1.7.7",
+    "@langchain/langgraph-checkpoint": "1.2.3",
+    "@langchain/langgraph-checkpoint-postgres": "1.2.0",
+    "next": "16.5.1",
+    "openai": "7.71.0",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "dependency-cruiser": "18.9.1",
+    "eslint": "10.16.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}

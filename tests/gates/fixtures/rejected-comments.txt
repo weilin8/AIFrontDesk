@@ -1,0 +1,2 @@
+// Narrative line comment
+export const marker = 1; /* Narrative block comment */
