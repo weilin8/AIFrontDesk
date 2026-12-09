@@ -55,3 +55,5 @@ export const traceResponse = z.strictObject({
   })),
   guardrails: z.array(z.strictObject({ name: z.string().min(1), passed: z.boolean() })),
 });
+
+export type ExecutionTrace = z.infer<typeof traceResponse>;
