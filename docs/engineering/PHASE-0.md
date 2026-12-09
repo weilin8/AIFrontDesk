@@ -35,7 +35,7 @@ Fixture version 1 uses the fictional Little Oaks center, `America/Los_Angeles`, 
 
 ## Local verification
 
-Use Node 24.23.0 from `.nvmrc`, Python 3, Git, Gitleaks 8.30.1 on `PATH`, and a disposable Postgres 17 database. The package accepts Node 24.x so the Vercel candidate can use its managed Node 24 patch. `npm run verify` requires the pinned local and CI patch.
+Use Node 26.14.0 from `.nvmrc`, Python 3, Git, Gitleaks 8.30.1 on `PATH`, and a disposable Postgres 17 database. The package accepts Node 26.x so the Vercel candidate can use its managed Node 26 patch. `npm run verify` requires the pinned local and CI patch.
 
 ```sh
 nvm use
@@ -72,4 +72,4 @@ The `origin` remote is the private `weilin8/AIFrontDesk` repository. `@weilin8` 
 
 ## Hosted runtime checkpoint
 
-The Next.js production build and Node liveness endpoint can be validated locally. The hosted candidate remains Vercel Node 24 with a managed Postgres connection. After deployment approval, validate an authenticated, disposable preview with synthetic data. Record the deployed Node version and request duration limits, verify TLS and the chosen direct or session-pool connection, and run the interrupt and resume in separate invocations against the same managed Postgres instance. Run migrations with a separate setup identity. Record connection reuse, the exact preview commit and the observed restart result. There is no hosted preview result for this checkout. [Vercel Node runtime](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) · [Vercel function duration](https://vercel.com/docs/functions/configuring-functions/duration) · [Supabase connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres)
+The Next.js production build and Node liveness endpoint can be validated locally. The hosted candidate remains Vercel Node 26 with a managed Postgres connection. After deployment approval, validate an authenticated, disposable preview with synthetic data. Record the deployed Node version and request duration limits, verify TLS and the chosen direct or session-pool connection, and run the interrupt and resume in separate invocations against the same managed Postgres instance. Run migrations with a separate setup identity. Record connection reuse, the exact preview commit and the observed restart result. There is no hosted preview result for this checkout. [Vercel Node runtime](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions) · [Vercel function duration](https://vercel.com/docs/functions/configuring-functions/duration) · [Supabase connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres)
