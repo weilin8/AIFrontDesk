@@ -11,6 +11,8 @@ function conversation(question: string, response: AgentAnswer): Conversation {
 
 test("restores a pending request before sending and displays a simulated receipt", async ({ page }) => {
   let restoreAttempts = 0;
+  let releaseReply = () => { throw new Error("Reply gate was not initialized"); };
+  const replyGate = new Promise<void>(resolve => { releaseReply = resolve; });
   const pending = conversation("Could staff review my request?", {
     ...responseDetails, sources: [], outcome: "staff_review_pending",
     message: "I’ve sent your request for review.", pendingActionId: conversationId,
@@ -26,6 +28,7 @@ test("restores a pending request before sending and displays a simulated receipt
       ...responseDetails, sources: [], outcome: "action_completed", message: "Your tour is booked.",
       receipt: { slotId: conversationId, bookingId, startsAt: "2027-11-15T18:00:00Z", timeZone: "America/Los_Angeles" },
     });
+    await replyGate;
     await route.fulfill({ json: { ...booked, turns: [...pending.turns, ...booked.turns] } });
   });
   await page.addInitScript(id => { sessionStorage.setItem("desk.conversation", id); }, conversationId);
@@ -39,6 +42,8 @@ test("restores a pending request before sending and displays a simulated receipt
   await page.getByRole("button", { name: "Refresh request status" }).click();
   expect((await refreshed).status()).toBe(200);
   await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("button", { name: "Refresh request status" })).toBeDisabled();
+  releaseReply();
   await expect(page.getByText("Simulated tour booking")).toBeVisible();
   await expect(page.getByText(/November 15, 2027.*10:00 AM/)).toBeVisible();
   await expect(page.getByText(bookingId, { exact: true })).toBeVisible();
