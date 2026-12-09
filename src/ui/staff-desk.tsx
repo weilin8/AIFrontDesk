@@ -3,6 +3,8 @@
 import { useEffect, useState, type SubmitEvent } from "react";
 import { hoursPolicyView, type HoursPolicyView } from "../contracts/api.ts";
 import { traceResponse, type ExecutionTrace } from "../contracts/operator.ts";
+import { ReviewInbox } from "./review-inbox.tsx";
+import { StaffActivity } from "./staff-activity.tsx";
 
 async function currentPolicy() {
   const response = await fetch("/api/demo/hours");
@@ -75,6 +77,7 @@ function TraceList() {
     {traces.map(trace => <details key={trace.id}>
       <summary>{trace.response.outcome} · {trace.response.reasonCode}</summary>
       <p>{trace.response.message}</p>
+      <p>Trace <code>{trace.id}</code></p>
       <p>Model {trace.modelVersion} · Prompt {trace.promptVersion} · Graph {trace.graphVersion}</p>
       <p>{trace.latencyMs} ms {trace.tokenUsage && `· ${String(trace.tokenUsage.input)} input tokens · ${String(trace.tokenUsage.output)} output tokens`}</p>
       {trace.response.sources.map(source => <p key={source.recordId}>{source.title} · Version {source.version}</p>)}
@@ -89,6 +92,8 @@ export function StaffDesk() {
   const [notice, setNotice] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [activityRevision, setActivityRevision] = useState(0);
+  const [workspaceRevision, setWorkspaceRevision] = useState(0);
   useEffect(() => {
     let active = true;
     void currentPolicy().then(next => { if (active) setPolicy(next); })
@@ -107,6 +112,7 @@ export function StaffDesk() {
       const response = await fetch("/api/demo/reset", { method: "POST" });
       if (!response.ok) throw new Error("Reset failed");
       setConfirmReset(false);
+      setWorkspaceRevision(revision => revision + 1);
       await reload("Workspace reset to the seed policy.");
     } catch {
       setNotice("The reset could not be completed.");
@@ -116,6 +122,8 @@ export function StaffDesk() {
   }
 
   return <>
+    <StaffActivity key={`activity:${String(workspaceRevision)}:${String(activityRevision)}`} />
+    <ReviewInbox key={`reviews:${String(workspaceRevision)}`} changed={() => { setActivityRevision(revision => revision + 1); }} />
     <section className="card">
       <h2>Regular weekday hours</h2>
       {policy && <>
@@ -127,7 +135,7 @@ export function StaffDesk() {
     <TraceList key={policy?.source.recordId} />
     <section className="card">
       <h2>Reset demo workspace</h2>
-      <p className="muted">Clear this workspace’s conversations, traces and policy changes.</p>
+      <p className="muted">Clear this workspace’s conversations, reviews, traces and policy changes.</p>
       {confirmReset ? <div className="times">
         <button disabled={resetting} onClick={() => { void reset(); }}>Confirm reset</button>
         <button className="secondary" disabled={resetting} onClick={() => { setConfirmReset(false); }}>Cancel</button>
