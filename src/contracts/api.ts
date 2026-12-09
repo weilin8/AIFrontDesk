@@ -61,3 +61,11 @@ export const conversationResponse = z.strictObject({
   turns: z.array(turn),
   latestResponse: agentResponse.nullable(),
 });
+
+export const demoSignIn = z.strictObject({ accessCode: opaqueId });
+export const demoSessionView = z.strictObject({ role: z.enum(["parent", "staff"]) });
+export const hoursPolicyView = z.strictObject({ body: z.string(), source: sourceRef });
+export type Conversation = z.infer<typeof conversationResponse>;
+export type AgentAnswer = z.infer<typeof agentResponse>;
+export type HoursPolicyView = z.infer<typeof hoursPolicyView>;
+export type PolicyPublication = z.infer<typeof policyPublish>;

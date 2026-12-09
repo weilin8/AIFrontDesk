@@ -1,0 +1,160 @@
+import { NextRequest } from "next/server";
+import { beforeEach, expect, test, vi } from "vitest";
+import { GET as session, POST as signIn, DELETE as signOut } from "../../app/api/demo/session/route.ts";
+import { POST as chat } from "../../app/api/chat/route.ts";
+import { GET as conversation } from "../../app/api/conversations/[id]/route.ts";
+import { POST as publish } from "../../app/api/policies/[id]/publish/route.ts";
+import { GET as policy } from "../../app/api/demo/hours/route.ts";
+import { POST as reset } from "../../app/api/demo/reset/route.ts";
+import { GET as traces } from "../../app/api/traces/route.ts";
+import { db, configuredModel } from "../../app/api/desk-runtime.ts";
+import { provisionWorkspace } from "../../src/adapters/demo-workspaces.ts";
+import { openAIHours } from "../../src/adapters/openai-hours.ts";
+
+const fakes = vi.hoisted(() => ({ query: vi.fn(), release: vi.fn(), provider: vi.fn() }));
+
+vi.mock("pg", () => {
+  class Pool {
+    query = fakes.query;
+    connect() {
+      return Promise.resolve({ query: fakes.query, release: fakes.release });
+    }
+  }
+  return { default: { Pool } };
+});
+vi.mock("@langchain/langgraph-checkpoint-postgres", async () => {
+  const { MemorySaver } = await import("@langchain/langgraph");
+  return { PostgresSaver: vi.fn(function () { return new MemorySaver(); }) };
+});
+vi.mock("openai", () => {
+  class OpenAI {
+    responses = { parse: fakes.provider };
+  }
+  return { default: OpenAI };
+});
+
+const id = "d22bceed-91da-4dee-8556-f284471b0f28";
+const otherId = "fa813714-1ffe-4e3d-a752-a93cb1fb3735";
+const actor = { workspaceId: id, centerId: id, actorId: id, hoursPolicyId: id, role: "staff" };
+const record = { recordId: id, version: 2, title: "Regular hours", body: "08:00–17:00", effectiveFrom: "2027-01-01", effectiveUntil: null };
+const payload = {
+  title: record.title, expectedVersion: 1, content: record.body, audience: "all",
+  effectiveFrom: record.effectiveFrom, effectiveUntil: record.effectiveUntil,
+};
+const params = (value = id) => ({ params: Promise.resolve({ id: value }) });
+const provider = { status: "completed", model: "fixture", output_parsed: { route: "policy_search" }, usage: { input_tokens: 10, output_tokens: 8 } };
+
+function request(data?: unknown, authenticated = true, protocol = "http") {
+  return new NextRequest(`${protocol}://desk.local/`, {
+    method: data === undefined ? "GET" : "POST",
+    body: data === undefined ? null : JSON.stringify(data),
+    headers: { ...(authenticated && { cookie: `desk_session=${id}` }), "content-type": "application/json" },
+  });
+}
+
+function queries(role: string, { workspace = true, found = true, result = true, allowed = true } = {}) {
+  let exchange: { question: unknown; trace: unknown } | undefined;
+  function workspaceLookup(statement: string) {
+    if (statement.includes("credential_hash =")) return { rows: found ? [{ ...actor, role }] : [] };
+    if (statement.includes("FOR SHARE") || statement.includes("FOR UPDATE")) return { rowCount: workspace ? 1 : 0 };
+    if (statement.startsWith("SELECT 1 FROM desk_conversations")) return { rowCount: found ? 1 : 0 };
+    return undefined;
+  }
+  fakes.query.mockImplementation((statement: string, args: unknown[] = []) => {
+    const lookup = workspaceLookup(statement);
+    if (lookup) return lookup;
+    if (statement.includes("count(*)")) return { rows: [{ allowed }] };
+    if (statement.startsWith("INSERT INTO desk_exchanges")) exchange = { question: args[5], trace: args[6] };
+    if (statement.includes("desk_exchanges")) return { rows: exchange ? [exchange] : [] };
+    if (statement.includes("AS reset")) return { rows: [{ reset: result }] };
+    if (statement.includes("desk_policy_versions")) return { rows: result ? [record] : [] };
+    return { rowCount: 1 };
+  });
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv("DATABASE_URL", "postgresql://fixture/database");
+  vi.stubEnv("OPENAI_API_KEY", "");
+  vi.stubEnv("OPENAI_MODEL", "");
+  queries("staff");
+});
+
+test("sign-in establishes a secure role cookie and rejects invalid or expired sessions", async () => {
+  const response = await signIn(request({ accessCode: id }, false, "https"));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("set-cookie")).toMatch(/HttpOnly.*SameSite=strict|SameSite=strict.*HttpOnly/i);
+  expect(response.headers.get("set-cookie")).toContain("Secure");
+  expect((await session(request())).status).toBe(200);
+  const crossOrigin = new NextRequest("https://desk.local", { method: "POST", headers: { origin: "https://other.local" } });
+  expect((await signIn(crossOrigin)).status).toBe(400);
+  expect((await reset(crossOrigin)).status).toBe(401);
+  expect(signOut(crossOrigin).status).toBe(401);
+  expect((await session(request(undefined, false))).status).toBe(401);
+  expect((await signIn(request({ accessCode: "invalid" }))).status).toBe(400);
+  expect((await signIn(request("x".repeat(16_385)))).status).toBe(400);
+  expect((await signIn(new NextRequest("http://desk.local", { method: "POST", body: "invalid" }))).status).toBe(400);
+  queries("staff", { found: false });
+  expect((await signIn(request({ accessCode: id }))).status).toBe(401);
+  expect(signOut(request()).headers.get("set-cookie")).toContain("desk_session=");
+  const keys = await provisionWorkspace(db().pool);
+  expect(keys.parent).not.toBe(keys.staff);
+  expect(fakes.query.mock.lastCall?.[1]).not.toContain(keys.parent);
+});
+
+test("operator endpoints require staff in scope and distinguish invalid, stale, and valid publishing", async () => {
+  expect((await policy(request())).status).toBe(200);
+  expect((await traces(request())).status).toBe(200);
+  expect((await reset(request())).status).toBe(200);
+  expect((await publish(request(payload), params())).status).toBe(200);
+  expect((await publish(request(payload), params(otherId))).status).toBe(404);
+  expect((await publish(request(payload), params("wrong"))).status).toBe(400);
+  expect((await publish(request({ ...payload, content: "17:00–08:30" }), params())).status).toBe(400);
+  expect((await publish(request({}), params())).status).toBe(400);
+  queries("staff", { result: false });
+  expect((await policy(request())).status).toBe(404);
+  expect((await reset(request())).status).toBe(409);
+  expect((await publish(request(payload), params())).status).toBe(409);
+  queries("parent");
+  expect((await policy(request())).status).toBe(401);
+  expect((await traces(request())).status).toBe(401);
+  expect((await reset(request())).status).toBe(401);
+  expect((await publish(request(payload), params())).status).toBe(401);
+});
+
+test("parent chat keeps cited history, enforces scope and avoids provider calls for invalid requests", async () => {
+  expect((await chat(request({ message: "What are your hours?" }))).status).toBe(401);
+  expect((await conversation(request(), params())).status).toBe(401);
+  queries("parent");
+  expect((await chat(request({ message: "What are your hours?", actorId: id }))).status).toBe(400);
+  expect((await conversation(request(), params("bad"))).status).toBe(400);
+  vi.stubEnv("OPENAI_API_KEY", "unit-test-fixture");
+  vi.stubEnv("OPENAI_MODEL", "fixture");
+  fakes.provider.mockResolvedValue(provider);
+  const response = await chat(request({ message: "What are your hours?" }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ latestResponse: { outcome: "answered", sources: [{ recordId: id, version: 2 }] } });
+  expect((await conversation(request(), params())).status).toBe(200);
+  queries("parent", { workspace: false });
+  expect((await chat(request({ message: "What are your hours?" }))).status).toBe(404);
+  expect((await conversation(request(), params())).status).toBe(404);
+  queries("parent", { allowed: false });
+  expect((await chat(request({ message: "What are your hours?" }))).status).toBe(429);
+  expect(fakes.provider).toHaveBeenCalledTimes(1);
+});
+
+test("provider errors, lost dependencies and missing provider metadata fail safely", async () => {
+  expect(configuredModel().version).toBe("unconfigured");
+  await expect(configuredModel().classify("what are your hours")).rejects.toThrow();
+  fakes.provider.mockResolvedValue({ ...provider, usage: null });
+  await expect(openAIHours("fixture", "fixture").classify("when do you open")).resolves.toMatchObject({ tokenUsage: null });
+  fakes.provider.mockResolvedValue({ ...provider, status: "incomplete" });
+  await expect(openAIHours("fixture", "fixture").classify("when do you open")).rejects.toThrow();
+  fakes.provider.mockResolvedValue({ ...provider, output_parsed: null });
+  await expect(openAIHours("fixture", "fixture").classify("when do you open")).rejects.toThrow();
+  vi.stubEnv("DATABASE_URL", "");
+  expect((await policy(request())).status).toBe(503);
+  vi.stubEnv("DATABASE_URL", "postgresql://fixture/database");
+  fakes.query.mockRejectedValue(new Error("synthetic outage"));
+  expect((await policy(request())).status).toBe(503);
+});
