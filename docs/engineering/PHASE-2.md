@@ -25,3 +25,15 @@ DATABASE_URL='postgresql://postgres@127.0.0.1:56563/postgres' npm run dev
 ```
 
 Use the connection string for your running demo database. To configure it once for the workspace, put `DATABASE_URL` in the gitignored `.env.local` and run `npm run dev`. A workspace runner can supply a different port with `npm run dev -- --port 56790`. Open the printed loopback address. The regular hosted sign-in still uses provisioned access codes.
+
+### Vercel AI Gateway
+
+Add these server-only variables to the gitignored `.env.local`, then restart the local launcher.
+
+```dotenv
+AI_GATEWAY_API_KEY=<gateway key>
+AI_GATEWAY_MODEL=openai/gpt-5.4-mini
+AI_GATEWAY_BASE_URL=https://ai-gateway.vercel.sh/v1
+```
+
+The base URL defaults to Vercel AI Gateway. For a hosted demo, set these names in the deployment environment and mark the API key as secret. The app and general live eval runner also accept the existing `OPENAI_*` settings for direct OpenAI. The Phase 1 direct-provider report still uses its original configuration.

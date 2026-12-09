@@ -17,9 +17,9 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
-        OPENAI_API_KEY: "browser-test-fixture",
-        OPENAI_MODEL: "test-hours-model",
-        OPENAI_BASE_URL: fixture + "/v1",
+        AI_GATEWAY_API_KEY: "browser-test-fixture",
+        AI_GATEWAY_MODEL: "test-hours-model",
+        AI_GATEWAY_BASE_URL: fixture + "/v1",
       },
     },
   ],

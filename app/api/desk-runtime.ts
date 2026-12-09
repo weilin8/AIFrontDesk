@@ -1,4 +1,5 @@
 import { deskDatabase } from "../../src/adapters/desk-database.ts";
+import { modelEnvironment } from "../../src/adapters/model-environment.ts";
 import { openAIHours } from "../../src/adapters/openai-hours.ts";
 import type { HoursModel } from "../../src/application/hours-question.ts";
 
@@ -12,9 +13,8 @@ export function db() {
 }
 
 export function configuredModel(): HoursModel {
-  const key = process.env.OPENAI_API_KEY;
-  const model = process.env.OPENAI_MODEL;
-  if (key && model) return openAIHours(key, model);
+  const { apiKey, model, baseURL } = modelEnvironment(process.env);
+  if (apiKey && model) return openAIHours(apiKey, model, baseURL);
   return {
     version: model || "unconfigured",
     classify() {

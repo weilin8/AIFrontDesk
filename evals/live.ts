@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { modelEnvironment } from "../src/adapters/model-environment.ts";
 import { grade, validateDataset } from "./contract.ts";
 import type { EvalCase } from "./contract.ts";
 import { openProvider } from "./openai.ts";
@@ -9,15 +10,14 @@ import { meetsThresholds, summarize } from "./report.ts";
 import type { Result } from "./report.ts";
 
 function configuration() {
-  const apiKey = process.env.OPENAI_API_KEY;
-  const model = process.env.OPENAI_MODEL;
+  const { apiKey, model, baseURL } = modelEnvironment(process.env);
   const inputRate = Number(process.env.EVAL_INPUT_USD_PER_MILLION);
   const outputRate = Number(process.env.EVAL_OUTPUT_USD_PER_MILLION);
-  if (!apiKey || !model) throw new Error("Q-12 not run: configure OPENAI_API_KEY and OPENAI_MODEL.");
+  if (!apiKey || !model) throw new Error("Q-12 not run: configure AI_GATEWAY_API_KEY and AI_GATEWAY_MODEL or OPENAI_API_KEY and OPENAI_MODEL.");
   if (![inputRate, outputRate].every(rate => Number.isFinite(rate) && rate > 0)) {
     throw new Error("Q-12 not run: configure positive input and output token prices for the pinned model.");
   }
-  return { apiKey, model, inputRate, outputRate };
+  return { apiKey, model, baseURL, inputRate, outputRate };
 }
 
 async function runCase(call: () => ReturnType<ReturnType<typeof openProvider>>, sample: EvalCase, attempt: number): Promise<Result> {
@@ -41,10 +41,10 @@ function latency(results: Result[]) {
 }
 
 async function main() {
-  const { apiKey, model, inputRate, outputRate } = configuration();
+  const { apiKey, model, baseURL, inputRate, outputRate } = configuration();
   const fixtureBytes = readFileSync(new URL("./cases.v1.json", import.meta.url));
   const fixture = validateDataset(JSON.parse(fixtureBytes.toString()));
-  const invoke = openProvider(apiKey, model);
+  const invoke = openProvider(apiKey, model, baseURL);
   const results: Result[] = [];
   const context = { clock: fixture.clock, timeZone: fixture.timeZone };
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();

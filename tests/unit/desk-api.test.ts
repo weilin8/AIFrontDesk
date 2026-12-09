@@ -79,6 +79,9 @@ function queries(role: string, { workspace = true, found = true, result = true, 
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("DATABASE_URL", "postgresql://fixture/database");
+  vi.stubEnv("AI_GATEWAY_API_KEY", "");
+  vi.stubEnv("AI_GATEWAY_MODEL", "");
+  vi.stubEnv("AI_GATEWAY_BASE_URL", "");
   vi.stubEnv("OPENAI_API_KEY", "");
   vi.stubEnv("OPENAI_MODEL", "");
   queries("staff");
