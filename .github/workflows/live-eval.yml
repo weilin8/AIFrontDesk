@@ -1,0 +1,36 @@
+name: Trusted live evaluation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-eval:
+    name: Live evaluation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: live-eval
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - name: Evaluate the reviewed commit
+        run: npm run eval:smoke && npm run eval:live
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          EVAL_INPUT_USD_PER_MILLION: ${{ vars.EVAL_INPUT_USD_PER_MILLION }}
+          EVAL_OUTPUT_USD_PER_MILLION: ${{ vars.EVAL_OUTPUT_USD_PER_MILLION }}
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: ${{ always() }}
+        with:
+          name: live-eval-${{ github.sha }}
+          path: eval-results/
