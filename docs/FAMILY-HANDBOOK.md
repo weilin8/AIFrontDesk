@@ -1,7 +1,7 @@
 # Little Oaks Preschool Family Handbook
 
-**Version:** 1  
-**Audience:** Little Oaks families and staff  
+**Version:** 1<br>
+**Audience:** Little Oaks families and staff<br>
 **Status:** Published fictional demo handbook.
 
 Welcome to Little Oaks. We want children to feel safe, included, and supported as they learn through play and relationships. Families and teachers are partners in that work. This handbook explains routines and responsibilities and identifies information that has not been specified.
