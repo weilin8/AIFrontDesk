@@ -5,11 +5,31 @@ import { traceResponse, type ExecutionTrace } from "../contracts/operator.ts";
 import type { DemoSession } from "../domain/demo-session.ts";
 import { knowledgeDay } from "../application/knowledge-publication.ts";
 import type { Database } from "./demo-workspaces.ts";
+import { disposeRating } from "./postgres-response-ratings.ts";
 import { closeHandoff } from "./postgres-handoff.ts";
 
-const currentStatus = `CASE WHEN status = 'pending' AND expires_at <= $3 THEN 'expired' ELSE status END`;
-const reviewScope = `SELECT id, reason, sources, sequence, created_at, has_handoff, approval_id,
-  ${currentStatus} AS status FROM desk_review_queue WHERE (workspace_id, center_id) = ($1, $2)`;
+const reviewScope = `WITH base AS (
+  SELECT *, CASE WHEN status = 'pending' AND expires_at <= $3 THEN 'expired' ELSE status END AS current_status
+  FROM desk_review_queue WHERE (workspace_id, center_id) = ($1, $2)
+), feedback AS (
+  SELECT e.id, e.sequence, e.trace->'response'->'sources' AS sources, f.note, f.rated_at, f.staff_id, f.review_status
+  FROM desk_response_ratings f JOIN desk_exchanges e
+    ON (e.workspace_id, e.center_id, e.id) = (f.workspace_id, f.center_id, f.exchange_id)
+  WHERE (f.workspace_id, f.center_id) = ($1, $2) AND f.rating = 'needs_improvement'
+), cases AS (
+  SELECT base.id, base.sequence, base.created_at, base.reason, base.sources, base.has_handoff, base.approval_id,
+    base.current_status, feedback.note, feedback.rated_at, feedback.staff_id
+  FROM base LEFT JOIN feedback USING (id)
+  WHERE base.current_status = 'pending' OR feedback.id IS NULL
+  UNION ALL
+  SELECT feedback.id, feedback.sequence, feedback.rated_at, 'response_feedback', feedback.sources,
+    false, NULL, coalesce(feedback.review_status, 'pending'),
+    feedback.note, feedback.rated_at, feedback.staff_id
+  FROM feedback LEFT JOIN base USING (id)
+  WHERE base.current_status IS DISTINCT FROM 'pending'
+)
+SELECT id, reason, sources, sequence, created_at, has_handoff, approval_id, note,
+  rated_at, staff_id, current_status AS status FROM cases`;
 
 interface ReviewRow {
   id: string;
@@ -17,10 +37,17 @@ interface ReviewRow {
   sources: unknown;
   status: string;
   createdAt: Date;
+  note: string | null;
+  rated_at: Date | null;
+  staff_id: string | null;
 }
 
+const reviewColumns = 'id, reason, sources, status, created_at AS "createdAt", note, rated_at, staff_id';
+
 function reviewView(row: ReviewRow) {
-  return reviewItem.parse({ ...row, traceId: row.id, createdAt: row.createdAt.toISOString() });
+  const { id, reason, sources, status, createdAt, note, rated_at, staff_id } = row;
+  const feedback = rated_at ? { rating: "needs_improvement", note, ratedAt: rated_at.toISOString(), staffId: staff_id } : undefined;
+  return reviewItem.parse({ id, traceId: id, reason, sources, status, createdAt: createdAt.toISOString(), feedback });
 }
 
 const pageSize = 20;
@@ -28,9 +55,9 @@ type TerminalStatus = "resolved" | "dismissed";
 
 export async function reviewQueue(client: Database, session: DemoSession, query: z.infer<typeof reviewListQuery>, now: Date) {
   const { rows } = await client.query<ReviewRow>(`
-    SELECT id, reason, sources, status, created_at AS "createdAt" FROM (${reviewScope}) scoped
+    SELECT ${reviewColumns} FROM (${reviewScope}) scoped
     WHERE ($4::text IS NULL OR status = $4)
-      AND ($5::uuid IS NULL OR sequence < (SELECT sequence FROM desk_review_queue
+      AND ($5::uuid IS NULL OR sequence < (SELECT sequence FROM desk_exchanges
         WHERE (workspace_id, center_id, id) = ($1, $2, $5)))
     ORDER BY sequence DESC LIMIT $6`,
   [session.workspaceId, session.centerId, now, query.status ?? null, query.cursor ?? null, pageSize + 1]);
@@ -42,9 +69,17 @@ export async function reviewQueue(client: Database, session: DemoSession, query:
 
 export async function queueItem(client: Database, session: DemoSession, id: string, now: Date) {
   const { rows } = await client.query<ReviewRow>(`
-    SELECT id, reason, sources, status, created_at AS "createdAt" FROM (${reviewScope}) scoped WHERE id = $4`,
+    SELECT ${reviewColumns} FROM (${reviewScope}) scoped WHERE id = $4`,
   [session.workspaceId, session.centerId, now, id]);
   return rows[0] ? reviewView(rows[0]) : null;
+}
+
+export async function conversationReviews(client: Database, session: DemoSession, id: string, now: Date) {
+  const { rows } = await client.query<ReviewRow>(`
+    SELECT ${reviewColumns} FROM (${reviewScope}) scoped WHERE id IN (
+      SELECT id FROM desk_exchanges WHERE (workspace_id, center_id, conversation_id) = ($1, $2, $4)
+    )`, [session.workspaceId, session.centerId, now, id]);
+  return new Map(rows.map(row => [row.id, reviewView(row)]));
 }
 
 async function verifiedReplay(client: Database, scope: string[], replayTraceId: string, discountDate: string | null) {
@@ -73,7 +108,7 @@ interface DispositionItem {
 }
 
 function needsReplay(item: DispositionItem) {
-  return !item.has_handoff || item.reason.startsWith("discounts_");
+  return item.reason !== "response_feedback" && (!item.has_handoff || item.reason.startsWith("discounts_"));
 }
 
 function couldDispose(item: DispositionItem) {
@@ -95,10 +130,19 @@ export async function recordDisposition(
   const replayRequired = status === "resolved" && needsReplay(item);
   const discountDate = item.reason.startsWith("discounts_") ? knowledgeDay(now, session.timezone) : null;
   if (replayTraceId ? !await verifiedReplay(client, scope, replayTraceId, discountDate) : replayRequired) return "conflict";
-  await client.query(`INSERT INTO desk_review_dispositions (workspace_id, center_id, review_id, staff_id, status, replay_trace_id)
-    VALUES ($1, $2, $3, $4, $5, $6)`, [...scope, session.actorId, status, replayTraceId ?? null]);
-  if (item.has_handoff) await closeHandoff(client, session, id, now);
+  await saveDisposition(client, session, item, { id, status, now, replayTraceId });
   return "saved";
+}
+
+async function saveDisposition(client: Database, session: DemoSession, item: DispositionItem, change: {
+  id: string; status: TerminalStatus; now: Date; replayTraceId?: string;
+}) {
+  const { id, status, replayTraceId, now } = change;
+  await disposeRating(client, session, id, status);
+  if (item.reason === "response_feedback") return;
+  await client.query(`INSERT INTO desk_review_dispositions (workspace_id, center_id, review_id, staff_id, status, replay_trace_id)
+    VALUES ($1, $2, $3, $4, $5, $6)`, [session.workspaceId, session.centerId, id, session.actorId, status, replayTraceId ?? null]);
+  if (item.has_handoff) await closeHandoff(client, session, id, now);
 }
 
 export async function exchangeForReplay(client: Database, session: DemoSession, id: string) {

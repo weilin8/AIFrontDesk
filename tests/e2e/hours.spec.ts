@@ -53,8 +53,12 @@ test("parent sees current hours and preserves original evidence after staff publ
     expect((await other.request.get(`/api/conversations/${original.conversationId}`)).status()).toBe(404);
     expect((await other.request.post("/api/demo/reset")).status()).toBe(401);
     await staff.getByRole("button", { name: "Conversation log" }).click();
-    await staff.getByRole("button", { name: "Refresh traces" }).click();
-    await expect(staff.getByText("answered · published_policy", { exact: true })).toHaveCount(2);
+    await staff.getByRole("button", { name: "What are your weekday hours?", exact: true }).click();
+    const evidence = staff.getByText("Original response and evidence", { exact: true });
+    await expect(evidence).toHaveCount(2);
+    for (const entry of await evidence.all()) await entry.click();
+    await expect(staff.getByText("Regular weekday hours · Version 1 · Effective 2000-01-01")).toBeVisible();
+    await expect(staff.getByText(/Regular weekday hours · Version 2 · Effective/)).toBeVisible();
     await staff.getByRole("button", { name: "Reset workspace", exact: true }).click();
     await staff.getByRole("button", { name: "Confirm reset" }).click();
     await staff.getByRole("button", { name: "Knowledge", exact: true }).click();
@@ -93,7 +97,9 @@ test("staff triages an unsupported question in the actual workspace inbox", asyn
     await staff.getByLabel("Show cases").selectOption("all");
     await expect(staff.getByText("Unsupported · Dismissed")).toBeVisible();
     await staff.getByRole("button", { name: "Conversation log" }).click();
-    await expect(staff.getByText("failed · unsupported")).toBeVisible();
+    await staff.getByRole("button", { name: "What is the weather tomorrow?", exact: true }).click();
+    await staff.getByText("Original response and evidence", { exact: true }).click();
+    await expect(staff.getByText("Failed · Unsupported")).toBeVisible();
   } finally {
     await Promise.all([pool.end(), staffContext.close()]);
   }

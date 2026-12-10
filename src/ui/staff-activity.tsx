@@ -19,16 +19,28 @@ function ActivityGroup({ title, entries }: { title: string; entries: Metrics["ev
   </section>;
 }
 
-function Activity({ metrics }: { metrics: Metrics }) {
+function OutcomeCounts({ entries }: { entries: Metrics["events"] }) {
+  const counts = new Map<string, number>();
+  for (const { outcome, count } of entries) counts.set(outcome, (counts.get(outcome) ?? 0) + count);
+  if (!counts.size) return null;
+  return <section aria-label="Observed outcomes">
+    <h3>Observed outcomes</h3>
+    <ul>{[...counts].map(([outcome, count]) => <li key={outcome}>{readableLabel(outcome)} · {count}</li>)}</ul>
+  </section>;
+}
+
+function Activity({ metrics, showOutcomeTotals }: { metrics: Metrics; showOutcomeTotals: boolean }) {
+  const observed = metrics.events.filter(event => event.origin === "observed");
   return <>
     <p>Pending reviews: {metrics.pendingReviews} · Open knowledge gaps: {metrics.openGaps}</p>
     {!metrics.events.length && <p className="muted">There is no recorded activity in this workspace.</p>}
-    <ActivityGroup title="Observed activity" entries={metrics.events.filter(event => event.origin === "observed")} />
+    {showOutcomeTotals && <OutcomeCounts entries={observed} />}
+    <ActivityGroup title="Observed activity" entries={observed} />
     <ActivityGroup title="Demo seed activity" entries={metrics.events.filter(event => event.origin === "demo_seed")} />
   </>;
 }
 
-export function StaffActivity() {
+export function StaffActivity({ showOutcomeTotals = false }: { showOutcomeTotals?: boolean }) {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -55,6 +67,6 @@ export function StaffActivity() {
     </div>
     {busy && <p role="status">Loading workspace activity…</p>}
     {error && <p role="alert">{error}</p>}
-    {metrics && <Activity metrics={metrics} />}
+    {metrics && <Activity metrics={metrics} showOutcomeTotals={showOutcomeTotals} />}
   </section>;
 }

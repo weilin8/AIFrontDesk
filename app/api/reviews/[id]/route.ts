@@ -28,11 +28,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       if (!exchange) return null;
       const conversation = await history(client, session, exchange.conversationId, desk);
       const candidate = conversation.turns.find(turn => turn.role === "assistant" && turn.exchangeId === id);
-      const action = item.status === "pending" ? await pendingAction(client, session, id) : null;
+      const feedbackOnly = item.reason === "response_feedback";
+      const action = !feedbackOnly && item.status === "pending" ? await pendingAction(client, session, id) : null;
       const approval = action?.proposal.kind === "review" ? reviewedDraft(id, action.proposal.message) : null;
       return reviewDetail.parse({
         item, conversation, trace: exchange.trace, approval,
-        canReply: candidate?.role === "assistant" && candidate.handoff === "pending",
+        canReply: !feedbackOnly && candidate?.role === "assistant" && candidate.handoff === "pending",
       });
     });
     return detail ? json(detail) : problem(404, "not_found");

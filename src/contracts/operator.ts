@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { agentOutcome, agentResponse, conversationResponse } from "./api.ts";
+import { negativeRating } from "./response-rating.ts";
 import { instant, opaqueId, sourceRef } from "./sources.ts";
 
 export const reviewItem = z.strictObject({
@@ -9,6 +10,7 @@ export const reviewItem = z.strictObject({
   sources: z.array(sourceRef),
   status: z.enum(["pending", "resolved", "dismissed", "expired"]),
   createdAt: instant,
+  feedback: negativeRating.optional(),
 });
 
 export const reviewsResponse = z.strictObject({

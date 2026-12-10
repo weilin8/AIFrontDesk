@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { Conversation, ParentAnswer } from "../contracts/api.ts";
 import { deskPhone } from "../contracts/handoff.ts";
 
@@ -79,11 +80,15 @@ function TurnContents({ turn, controls }: { turn: Turn; controls?: ParentControl
   </>;
 }
 
-export function ChatHistory({ turns, controls, focus }: { turns: Turn[]; controls?: ParentControls; focus?: string }) {
+export function ChatHistory({ turns, controls, focus, inspectReply }: {
+  turns: Turn[]; controls?: ParentControls; focus?: string; inspectReply?: (id: string) => ReactNode;
+}) {
   return <div className="chat-history" role="log" aria-label="Conversation">
     {turns.map(turn => <div className={`${turn.role}${turn.exchangeId === focus ? " focused-exchange" : ""}`}
       key={`${turn.exchangeId}:${turn.role}`}>
       <TurnContents turn={turn} controls={controls} />
+      {inspectReply && turn.role === "staff" && <time dateTime={turn.sentAt}>{new Date(turn.sentAt).toLocaleString()}</time>}
+      {turn.role === "assistant" && inspectReply?.(turn.exchangeId)}
     </div>)}
   </div>;
 }
