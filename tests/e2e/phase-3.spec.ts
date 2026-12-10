@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import pg from "pg";
 import { conversationResponse } from "../../src/contracts/api.ts";
-import { traceResponse } from "../../src/contracts/operator.ts";
+import { reviewReplayResponse, traceResponse } from "../../src/contracts/operator.ts";
 import { provisionWorkspace, resolveSession } from "../../src/adapters/demo-workspaces.ts";
 import { addUpcomingTour, publishBrowserEvidence } from "../support/phase-three-evidence.ts";
 
@@ -99,10 +99,21 @@ test("sensitive requests never promise clearance and staff approve, edit or reje
 });
 
 test("a confirmed simulated tour is booked exactly once and stays durable", async ({ browser }) => {
-  await withWorkspace(browser, async (parent, _staff, tourDate) => {
+  await withWorkspace(browser, async (parent, openStaff, tourDate) => {
     const first = await ask(parent, `Is there a tour available on ${tourDate}?`);
     const original = first.latestResponse;
     if (original?.outcome !== "confirmation_required") throw new Error("Expected a tour offer");
+    const staff = await openStaff();
+    await expect(staff.getByRole("heading", { name: "Needs attention" })).toBeVisible();
+    const before = await parent.request.get(`/api/conversations/${first.conversationId}`);
+    const replay = await staff.request.post(`/api/reviews/${original.pendingActionId}/replay`, { data: {} });
+    expect(replay.status()).toBe(200);
+    expect(reviewReplayResponse.parse(await replay.json())).toMatchObject({
+      original: { outcome: "confirmation_required" },
+      replay: { outcome: "failed", reasonCode: "replay_read_only" },
+    });
+    expect(await (await parent.request.get(`/api/conversations/${first.conversationId}`)).json()).toEqual(await before.json());
+    await expect(staff.getByText("Pending reviews: 0")).toBeVisible();
     await ask(parent, `How about ${tourDate}?`);
     await expect(parent.getByText("A newer tour offer replaced this time.")).toBeVisible();
     const stale = await parent.request.post(`/api/approvals/${original.pendingActionId}/decision`, { data: { decision: "confirm" } });
@@ -132,15 +143,21 @@ test("staff publish the sibling discount and verify a read-only replay before re
     await ask(parent, "Do you offer a sibling discount?");
     await expect(parent.getByRole("button", { name: "Ask staff" })).toBeVisible();
     const staff = await openStaff();
-    await staff.getByRole("button", { name: "Knowledge", exact: true }).click();
-    await staff.getByRole("button", { name: "Publish fictional 10% policy" }).click();
-    await expect(staff.getByText("Published the staff-approved fictional sibling discount.")).toBeVisible();
-    await staff.getByRole("button", { name: "Needs attention", exact: true }).click();
-    await staff.getByRole("button", { name: "Refresh reviews" }).click();
+    await expect(staff.getByRole("heading", { name: "Needs attention" })).toBeVisible();
+    const original = traceResponse.array().parse(await (await staff.request.get("/api/traces")).json());
     await staff.getByText(/Discounts not found · Pending/).click();
+    await staff.getByRole("button", { name: "Edit sibling discount policy" }).click();
+    await expect(staff.getByText("No sibling discount policy is published.")).toBeVisible();
+    await staff.getByLabel("Content").fill("Little Oaks offers a fictional 10% sibling discount.");
+    await staff.getByRole("button", { name: "Preview changes" }).click();
+    await expect(staff.getByRole("region", { name: "Publication preview" })).toContainText("fictional 10% sibling discount");
+    await staff.getByRole("button", { name: "Publish version 1" }).click();
+    await expect(staff.getByText("Published version 1.")).toBeVisible();
+    await staff.getByRole("button", { name: "Back to review case" }).click();
     await staff.getByRole("button", { name: "Run read-only replay" }).click();
     await expect(staff.getByText(/Before:/)).toBeVisible();
     await expect(staff.getByText("After: Little Oaks offers a fictional 10% sibling discount.", { exact: true })).toBeVisible();
+    expect(traceResponse.array().parse(await (await staff.request.get("/api/traces")).json())).toEqual(original);
     const resolved = staff.waitForResponse(response => response.url().endsWith("/disposition"));
     await staff.getByRole("button", { name: "Verify replay and resolve" }).click();
     expect((await resolved).status()).toBe(200);

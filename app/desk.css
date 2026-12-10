@@ -48,3 +48,13 @@ select, textarea { font: inherit; color: inherit; min-height: 2.75rem; max-width
 .review-case form { margin: .75rem 0; }
 [aria-current="page"] { box-shadow: inset 0 -3px #285440; }
 .reply-options { display: block; width: 100%; }
+.knowledge label { display: block; }
+.knowledge textarea { display: block; width: 100%; }
+.knowledge fieldset { display: grid; gap: .65rem; border: 1px solid #d3dbce; border-radius: .5rem; margin: 0; min-width: 0; }
+.knowledge-title { font-size: 1.4rem; }
+.knowledge-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.knowledge-list { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.knowledge-list button { width: 100%; text-align: left; }
+.knowledge-editor { border-top: 1px solid #d3dbce; margin-top: 1rem; }
+.knowledge-preview { background: #edf3ea; padding: .85rem; border-radius: .5rem; margin-top: .75rem; }
+.knowledge-preview h4 { margin: 0; }

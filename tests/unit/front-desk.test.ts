@@ -257,3 +257,28 @@ test("tour choices show exact times and a dated reply binds only the selected sl
   expect(unavailable.trace.response).toMatchObject({ outcome: "failed", message: "That time isn’t available for a simulated tour. Try another date or time." });
   expect(unavailable.approval).toBeUndefined();
 });
+
+test("publishes date-specific opening times with their calendar source", async () => {
+  const { model } = fixture({ route: "calendar" });
+  const reads = createReadTools(() => Promise.resolve([evidence("calendar", id, {
+    status: "open", opensAt: "2027-11-10T16:30:00Z", closesAt: "2027-11-11T00:00:00Z",
+  })]));
+  const result = await runFrontDesk({
+    question: "What are your hours on 2027-11-10?", id, conversationId: id, session, model, reads, clock, checkpointer: new MemorySaver(),
+  });
+  expect(result.trace.response).toMatchObject({ message: "Little Oaks is open on November 10, 2027 from 8:30 AM to 4:00 PM Pacific time.",
+    sources: [{ type: "calendar" }] });
+});
+
+test("an informational tour policy answer uses published evidence without offering a booking", async () => {
+  const { model } = fixture({ route: "tour" });
+  const current = evidence("policy", id, "Families can ask the office about simulated tours.");
+  const reads = createReadTools((_context, selection) => Promise.resolve(selection.key === "tours" ? [current] : []));
+  const execute = (tools = reads) => runFrontDesk({
+    question: "What is the tour policy?", id, conversationId: id, session, model, reads: tools, clock, checkpointer: new MemorySaver(),
+  });
+  expect((await execute()).trace.response).toMatchObject({ outcome: "answered", message: current.data, sources: [current.source] });
+  expect((await execute(createReadTools(() => Promise.resolve([])))).trace.response).toMatchObject({ outcome: "failed", reasonCode: "tour_policy_not_found" });
+  const oversized = createReadTools(() => Promise.resolve([{ ...current, data: "x".repeat(2001) }]));
+  expect((await execute(oversized)).trace.response).toMatchObject({ outcome: "failed", reasonCode: "tour_policy_invalid" });
+});

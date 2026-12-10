@@ -51,14 +51,14 @@ test("action results are stored idempotently and read back", async () => {
 });
 
 test("tour completion replays an existing receipt without a second booking", async () => {
-  const database = scripted({}, { rows: [{ response: answer }] }, {});
+  const database = scripted({}, {}, { rows: [{ response: answer }] }, {});
   expect(await completeTour(database.pool, session, id, id, source)).toEqual(answer);
-  expect(database.calls).toEqual(["BEGIN", "SELECT", "COMMIT"]);
+  expect(database.calls).toEqual(["BEGIN", "SELECT", "SELECT", "COMMIT"]);
   expect(database.release).toHaveBeenCalledTimes(1);
 });
 
 test("tour completion rejects changed or expired evidence at commit", async () => {
-  const database = scripted({}, { rows: [] }, { rows: [] }, {});
+  const database = scripted({}, {}, { rows: [] }, { rows: [] }, {});
   expect(await completeTour(database.pool, session, id, id, source)).toBeNull();
   expect(database.calls.at(-1)).toBe("ROLLBACK");
 });
@@ -66,20 +66,20 @@ test("tour completion rejects changed or expired evidence at commit", async () =
 test("tour completion books once and records the receipt", async () => {
   const receipt = { ...answer, outcome: "action_completed", intent: "tour", reasonCode: "simulated_booking_created", sources: [source],
     receipt: { ...slot, bookingId: id } };
-  const database = scripted({}, { rows: [] }, { rows: [{ data: slot }] }, { rowCount: 1 }, { rows: [{ response: receipt }] }, {});
+  const database = scripted({}, {}, { rows: [] }, { rows: [{ data: slot }] }, { rowCount: 1 }, { rows: [{ response: receipt }] }, {});
   expect(await completeTour(database.pool, session, id, id, source)).toMatchObject({ outcome: "action_completed" });
   expect(database.calls.at(-1)).toBe("COMMIT");
 });
 
 test("a concurrent booking returns the receipt persisted by the winner", async () => {
-  const winner = scripted({}, { rows: [] }, { rows: [{ data: slot }] }, { rowCount: 0 }, { rows: [{ response: answer }] }, {});
+  const winner = scripted({}, {}, { rows: [] }, { rows: [{ data: slot }] }, { rowCount: 0 }, { rows: [{ response: answer }] }, {});
   expect(await completeTour(winner.pool, session, id, id, source)).toEqual(answer);
-  const missing = scripted({}, { rows: [] }, { rows: [{ data: slot }] }, { rowCount: 0 }, { rows: [] }, {});
+  const missing = scripted({}, {}, { rows: [] }, { rows: [{ data: slot }] }, { rowCount: 0 }, { rows: [] }, {});
   expect(await completeTour(missing.pool, session, id, id, source)).toBeNull();
 });
 
 test("tour completion rolls back and releases the connection on failure", async () => {
-  const database = scripted({}, new Error("synthetic outage"), {});
+  const database = scripted({}, {}, new Error("synthetic outage"), {});
   await expect(completeTour(database.pool, session, id, id, source)).rejects.toThrow("synthetic outage");
   expect(database.calls.at(-1)).toBe("ROLLBACK");
   expect(database.release).toHaveBeenCalledTimes(1);

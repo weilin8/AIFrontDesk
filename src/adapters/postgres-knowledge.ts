@@ -48,16 +48,20 @@ export async function publishTopicPolicy(
   return row ? { content: row.body, source: source(row) } : null;
 }
 
-export async function publishHandbookChapter(db: Database, session: DemoSession, id: string, publication: PolicyPublication) {
+export function publishHandbookChapter(db: Database, session: DemoSession, id: string, publication: PolicyPublication) {
+  return publishPolicyRecord(db, session, id, "handbook", publication);
+}
+
+export async function publishPolicyRecord(db: Database, session: DemoSession, id: string, topic: string, publication: PolicyPublication) {
   if (session.role !== "staff") return null;
   const { rows } = await db.query<PolicyRow>(`INSERT INTO desk_policy_versions
     (workspace_id, center_id, policy_id, version, title, body, audience, topic, effective_from, effective_until, published_by)
-    SELECT $1, $2, $3, $4::int + 1, $5, $6, $7, 'handbook', $8, $9, $10
+    SELECT $1, $2, $3, $4::int + 1, $5, $6, $7, $11, $8, $9, $10
     WHERE EXISTS (SELECT 1 FROM desk_sessions WHERE (workspace_id, center_id, actor_id, role) = ($1, $2, $10, 'staff'))
       AND $4 = (SELECT max(version) FROM desk_policy_versions
-        WHERE (workspace_id, center_id, policy_id, topic) = ($1, $2, $3, 'handbook'))
+        WHERE (workspace_id, center_id, policy_id, topic) = ($1, $2, $3, $11))
     ON CONFLICT DO NOTHING RETURNING ${fields}`,
   [session.workspaceId, session.centerId, id, publication.expectedVersion, publication.title, publication.content,
-    publication.audience, publication.effectiveFrom, publication.effectiveUntil, session.actorId]);
+    publication.audience, publication.effectiveFrom, publication.effectiveUntil, session.actorId, topic]);
   return rows[0] ? { content: rows[0].body, source: source(rows[0]) } : null;
 }
