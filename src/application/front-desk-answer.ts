@@ -161,20 +161,30 @@ async function discountsRoute({ context, reads, id, milliseconds }: RouteInput):
 
 async function tourRoute({ context, reads, intent, id, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
   const startedAt = milliseconds();
-  const date = intent.onDate ?? "2027-11-15";
-  const slots = await reads.tourAvailability(context, { onDate: date });
+  const today = centerDate(context);
+  const date = intent.onDate ?? today;
+  const endOfSearch = new Date(Date.parse(today) + 30 * 86_400_000).toISOString().slice(0, 10);
+  const slots = await reads.tourAvailability(context, { onDate: date, throughDate: intent.onDate ?? endOfSearch });
   const tools = [resultTool("tourAvailability", slots.status, milliseconds() - startedAt)];
   const slot = slots.status === "ok" ? slots.data[0] : undefined;
-  if (!slot) return { response: failed("tour", `tour_${slots.status}`, slots.sources), tools };
+  if (!slot) return { response: unavailableTour(slots.status, slots.sources), tools };
   const appointment = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: slot.timeZone }).format(new Date(slot.startsAt));
   return {
     response: {
       outcome: "confirmation_required", pendingActionId: id, intent: "tour", risk: "routine", reasonCode: "parent_confirmation_required",
       message: `A simulated tour is available ${appointment} (${slot.timeZone}). Confirm before I book it.`, sources: slots.sources,
     },
-    approval: { id, expiresAt: "2027-11-15T17:45:00.000Z", proposal: { kind: "tour", slotId: slot.slotId, sources: slots.sources } },
+    approval: { id, expiresAt: slot.startsAt, proposal: { kind: "tour", slotId: slot.slotId, sources: slots.sources } },
     tools,
   };
+}
+
+function unavailableTour(status: ExecutionTrace["tools"][number]["outcome"], sources: SourceRef[]): AgentAnswer {
+  const response = failed("tour", `tour_${status}`, sources);
+  if (status === "not_found") {
+    response.message = "I found no available simulated tours in that date range. You can try a different date.";
+  }
+  return response;
 }
 
 const routes: Partial<Record<FrontDeskIntent["route"], (input: RouteInput) => Promise<FrontDeskAnswer>>> = {

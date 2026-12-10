@@ -12,11 +12,11 @@ function centerDate(context: RequestContext) {
   }).format(context.clock.now());
 }
 
-function pending(id: string, reason: string, sources: SourceRef[]): AgentAnswer {
+function pending(id: string, reason: string, sources: SourceRef[], confirmed = ""): AgentAnswer {
   return {
     outcome: "staff_review_pending", pendingActionId: id, intent: "backup_lunch", risk: "routine",
     reasonCode: reason, sources,
-    message: "I could not verify every part of today’s backup lunch from current published records. I’ve sent it to staff for review.",
+    message: `${confirmed}I could not verify every part of today’s backup lunch from current published records. I’ve sent it to staff for review.`,
   };
 }
 
@@ -34,7 +34,8 @@ export async function backupLunchAnswer(
   record("policySearch", policy.status);
   if (policy.status !== "ok") return { response: pending(pendingActionId, `policy_${policy.status}`, policy.sources), tools };
   const policyBody = policy.data[0]?.body;
-  if (policy.data.length !== 1 || policyBody !== "Backup lunch is available on open days.") {
+  const published = /^Backup lunch is available on open days(?: for \$\d{1,4}\.\d{2} per meal)?\.$/.exec(policyBody ?? "")?.[0];
+  if (policy.data.length !== 1 || !published) {
     return { response: pending(pendingActionId, "policy_unrecognized", policy.sources), tools };
   }
   const calendar = await reads.calendar(context, { onDate });
@@ -51,10 +52,12 @@ export async function backupLunchAnswer(
   const menu = await reads.meals(context, { onDate });
   record("meals", menu.status);
   const sources = [...firstSources, ...menu.sources];
-  if (menu.status !== "ok") return { response: pending(pendingActionId, `menu_${menu.status}`, sources), tools };
+  if (menu.status !== "ok") {
+    return { response: pending(pendingActionId, `menu_${menu.status}`, firstSources, `Little Oaks is open today. ${published} `), tools };
+  }
   return { response: {
     outcome: "answered", intent: "backup_lunch", risk: "routine", reasonCode: "grounded_backup_lunch",
-    message: `The published policy says backup lunch is available on open days. Little Oaks is open today, and the published menu is ${menu.data.items.join(" and ")}.`,
+    message: `Little Oaks is open today. ${published} Today’s published menu is ${menu.data.items.join(" and ")}.`,
     sources,
   } satisfies AgentAnswer, tools };
 }

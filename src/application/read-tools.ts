@@ -7,6 +7,7 @@ export interface ReadSelection {
   tool: ToolName;
   key: string;
   onDate: string;
+  throughDate?: string;
   observedAt: string;
 }
 
@@ -36,7 +37,7 @@ function collect(tool: ToolName, records: EvidenceRecord[]) {
   return { status: "ok", sources: activeSources, data: active.data };
 }
 
-function bindReadTool<Input extends { onDate: string }, Result>(
+function bindReadTool<Input extends { onDate: string; throughDate?: string }, Result>(
   read: ReadEvidence,
   tool: ToolName,
   input: { parse(value: unknown): Input },
@@ -47,7 +48,7 @@ function bindReadTool<Input extends { onDate: string }, Result>(
     const args = input.parse(value);
     const observedAt = context.clock.now().toISOString();
     try {
-      const records = await read(context, { tool, key: key(args), onDate: args.onDate, observedAt });
+      const records = await read(context, { tool, key: key(args), onDate: args.onDate, observedAt, throughDate: args.throughDate });
       const outcome = records ? collect(tool, records) : { status: "forbidden", sources: [] };
       return result.parse({ ...outcome, observedAt });
     } catch {

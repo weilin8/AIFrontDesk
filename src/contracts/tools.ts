@@ -9,7 +9,11 @@ export const readToolInput = {
   calendar: z.strictObject({ onDate: dateOnly }),
   tuition: z.strictObject({ program: z.enum(["infant", "toddler", "preschool"]), onDate: dateOnly }),
   meals: z.strictObject({ onDate: dateOnly }),
-  tourAvailability: z.strictObject({ onDate: dateOnly }),
+  tourAvailability: z.strictObject({ onDate: dateOnly, throughDate: dateOnly.optional() }).refine(({ onDate, throughDate }) => {
+    if (!throughDate) return true;
+    const days = (Date.parse(throughDate) - Date.parse(onDate)) / 86_400_000;
+    return days >= 0 && days <= 30;
+  }),
 };
 
 const tourSlot = z.strictObject({

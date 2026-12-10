@@ -119,7 +119,11 @@ export async function runFrontDesk(deps: RunFrontDesk) {
     answer: async ({ intent }) => {
       const result = await produceAnswer(deps, safety, intent);
       produced = result.produced;
-      if (produced.approval) produced.approval.expiresAt = new Date(clock.now().getTime() + 86_400_000).toISOString();
+      if (produced.approval) {
+        const tomorrow = clock.now().getTime() + 86_400_000;
+        const deadline = produced.approval.proposal.kind === "tour" ? Date.parse(produced.approval.expiresAt) : tomorrow;
+        produced.approval.expiresAt = new Date(Math.min(deadline, tomorrow)).toISOString();
+      }
       const fingerprint = produced.approval ? approvalFingerprint(result.context, produced.approval) : undefined;
       return { fingerprint, trace: {
         id, graphVersion: frontDeskGraphVersion, promptVersion: frontDeskPromptVersion,

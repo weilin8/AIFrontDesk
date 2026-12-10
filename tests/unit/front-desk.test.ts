@@ -115,6 +115,16 @@ test("offers a source-bound tour slot and requires explicit parent confirmation"
   expect(result.approval).toMatchObject({ proposal: { kind: "tour", slotId: id } });
 });
 
+test("looks ahead from the center-local date for an upcoming tour", async () => {
+  const { model, reads } = fixture({ route: "tour" });
+  const lookup = vi.spyOn(reads, "tourAvailability");
+  await runFrontDesk({
+    question: "Any openings for a visit?", id, conversationId: id, session, model, reads, clock,
+    checkpointer: new MemorySaver(),
+  });
+  expect(lookup).toHaveBeenCalledWith(expect.anything(), { onDate: "2027-11-10", throughDate: "2027-12-10" });
+});
+
 test("logs the classify failure status and reason without the question", async () => {
   const logged: string[] = [];
   const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {

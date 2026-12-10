@@ -101,12 +101,13 @@ function DiscountEditor() {
     setBusy(true);
     setStatus("");
     try {
+      const effectiveFrom = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Los_Angeles", dateStyle: "short" }).format(new Date());
       const response = await fetch("/api/knowledge/discounts", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({
           expectedVersion: policy?.source.version ?? 0, title: "Sibling discount",
           content: "Little Oaks offers a fictional 10% sibling discount.", audience: "all",
-          effectiveFrom: "2027-01-01", effectiveUntil: null,
+          effectiveFrom, effectiveUntil: null,
         }),
       });
       if (!response.ok) throw new Error("Discount publication failed");

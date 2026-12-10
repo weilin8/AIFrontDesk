@@ -16,6 +16,20 @@ async function prepare() {
 }
 
 await prepare();
+
+const routes = [
+  [/weather/, "unsupported"], [/sibling/, "discounts"], [/tuition/, "tuition"],
+  [/lunch/, "backup_lunch"], [/tour/, "tour"], [/veterans|closed/, "calendar"],
+] as const;
+
+function classify(input: string) {
+  return {
+    route: routes.find(([pattern]) => pattern.test(input))?.[1] ?? "hours",
+    program: ["infant", "toddler", "preschool"].find(candidate => input.includes(candidate)) ?? null,
+    onDate: input.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0] ?? null,
+  };
+}
+
 createServer((request, response) => {
   if (request.url === "/ready") {
     response.writeHead(200).end();
@@ -30,18 +44,11 @@ createServer((request, response) => {
   request.on("data", chunk => { body += String(chunk); });
   request.on("end", () => { void setTimeout(50).then(() => {
     const input = JSON.stringify((JSON.parse(body) as { input?: unknown }).input ?? "").toLowerCase();
-    const route = input.includes("weather") ? "unsupported"
-      : input.includes("sibling") ? "discounts"
-      : input.includes("tuition") ? "tuition"
-        : input.includes("lunch") ? "backup_lunch"
-          : input.includes("tour") ? "tour"
-            : input.includes("veterans") || input.includes("closed") ? "calendar" : "hours";
-    const program = ["infant", "toddler", "preschool"].find(candidate => input.includes(candidate)) ?? null;
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({
       id: "fixture_response", object: "response", status: "completed", model: "test-hours-model",
       output: [{ type: "message", role: "assistant", status: "completed", content: [
-        { type: "output_text", text: JSON.stringify({ route, program, onDate: null }), annotations: [] },
+        { type: "output_text", text: JSON.stringify(classify(input)), annotations: [] },
       ] }],
       usage: { input_tokens: 40, output_tokens: 8 },
     }));

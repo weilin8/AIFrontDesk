@@ -16,7 +16,7 @@ function source(type: "policy" | "calendar" | "menu", title: string) {
 function tools(overrides: Partial<ReadTools> = {}) {
   return {
     policySearch: vi.fn().mockResolvedValue({
-      status: "ok", data: [{ body: "Backup lunch is available on open days." }],
+      status: "ok", data: [{ body: "Backup lunch is available on open days for $6.50 per meal." }],
       sources: [source("policy", "Backup lunch")], observedAt: "2027-11-10T18:00:00.000Z",
     }),
     calendar: vi.fn().mockResolvedValue({
@@ -43,7 +43,7 @@ test("combines policy, center-local opening status, and menu without inventing f
   const result = await backupLunchAnswer(context, reads, id, timer());
   expect(result.response).toMatchObject({
     outcome: "answered", reasonCode: "grounded_backup_lunch", intent: "backup_lunch",
-    message: "The published policy says backup lunch is available on open days. Little Oaks is open today, and the published menu is Rice and Beans.",
+    message: "Little Oaks is open today. Backup lunch is available on open days for $6.50 per meal. Today’s published menu is Rice and Beans.",
     sources: [{ title: "Backup lunch" }, { title: "Little Oaks calendar" }, { title: "Daily menu" }],
   });
   expect(reads.policySearch).toHaveBeenCalledWith(context, { topic: "backup_lunch", onDate: "2027-11-10" });
@@ -65,6 +65,7 @@ test.each(["not_found", "stale", "conflict", "unavailable"] as const)(
       outcome: "staff_review_pending", pendingActionId: id, reasonCode: `menu_${status}`,
     });
     expect(Array.isArray(result.response.sources)).toBe(true);
+    expect(result.response.message).toContain("$6.50 per meal");
     expect(result.response.message).not.toMatch(/Rice|Beans/);
   },
 );

@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import pg from "pg";
-import { provisionWorkspace } from "../../src/adapters/demo-workspaces.ts";
+import { provisionWorkspace, resolveSession } from "../../src/adapters/demo-workspaces.ts";
+import { addUpcomingTour, publishBrowserEvidence } from "../support/phase-three-evidence.ts";
 
 async function signIn(page: Page, code: string) {
   await page.goto("/");
@@ -15,7 +16,7 @@ async function ask(page: Page, question: string) {
   expect((await sent).status()).toBe(200);
 }
 
-async function withWorkspace(browser: Browser, exercise: (parent: Page, staff: () => Promise<Page>, codes: { parent: string; staff: string }) => Promise<void>) {
+async function withWorkspace(browser: Browser, exercise: (parent: Page, staff: () => Promise<Page>, tourDate: string) => Promise<void>) {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("Phase 3 browser tests require TEST_DATABASE_URL");
   const pool = new pg.Pool({ connectionString: url });
@@ -23,13 +24,17 @@ async function withWorkspace(browser: Browser, exercise: (parent: Page, staff: (
   const staffContext = await browser.newContext();
   try {
     const codes = await provisionWorkspace(pool);
+    const session = await resolveSession(pool, codes.parent);
+    if (!session) throw new Error("Missing synthetic parent session");
+    await publishBrowserEvidence(pool, session);
+    const tour = await addUpcomingTour(pool, session);
     const parent = await parentContext.newPage();
     await signIn(parent, codes.parent);
     await exercise(parent, async () => {
       const staff = await staffContext.newPage();
       await signIn(staff, codes.staff);
       return staff;
-    }, codes);
+    }, tour.day);
   } finally {
     await Promise.all([pool.end(), parentContext.close(), staffContext.close()]);
   }
@@ -37,18 +42,18 @@ async function withWorkspace(browser: Browser, exercise: (parent: Page, staff: (
 
 test("grounded backup lunch, calendar and tuition answers cite evidence and clarify ambiguity", async ({ browser }) => {
   await withWorkspace(browser, async parent => {
-    await ask(parent, "We forgot lunch today. Are you open, is backup available, and what will they have?");
-    await expect(parent.getByText(/backup lunch is available on open days/i)).toBeVisible();
+    await ask(parent, "My son forgot his lunch today. Can the school provide one, and how much does it cost?");
+    await expect(parent.getByText(/backup lunch is available on open days for \$6\.50 per meal/i)).toBeVisible();
     await expect(parent.getByText(/Rice and Beans/)).toBeVisible();
     const summaries = parent.getByText("Source details");
     for (let index = 0; index < await summaries.count(); index++) await summaries.nth(index).click();
-    await expect(parent.getByText(/Backup lunch · Version 2/)).toBeVisible();
-    await expect(parent.getByText(/Little Oaks daily menu · Version 1/)).toBeVisible();
+    await expect(parent.getByText(/Little Oaks backup lunch plan · Version 3/)).toBeVisible();
+    await expect(parent.getByText(/Fixture daily menu · Version/)).toBeVisible();
     await ask(parent, "Are you closed on Veterans Day in 2027?");
     await expect(parent.getByText("Little Oaks is closed on November 11, 2027 for Veterans Day.")).toBeVisible();
     await ask(parent, "How much is tuition?");
     await expect(parent.getByText("Which program do you mean: infant, toddler, or preschool?")).toBeVisible();
-    await ask(parent, "Infant");
+    await ask(parent, "How about infant?");
     await expect(parent.getByText("Published infant tuition is $1,850 per month.")).toBeVisible();
     await parent.reload();
     await expect(parent.getByText("Published infant tuition is $1,850 per month.")).toBeVisible();
@@ -85,8 +90,8 @@ test("sensitive requests never promise clearance and staff approve, edit or reje
 });
 
 test("a confirmed simulated tour is booked exactly once and stays durable", async ({ browser }) => {
-  await withWorkspace(browser, async parent => {
-    await ask(parent, "I would like to schedule a tour");
+  await withWorkspace(browser, async (parent, _staff, tourDate) => {
+    await ask(parent, `Is there a tour available on ${tourDate}?`);
     await expect(parent.getByText("Waiting for your confirmation")).toBeVisible();
     await parent.getByRole("button", { name: "Confirm simulated tour" }).click();
     await expect(parent.getByText("Simulated tour booking")).toBeVisible();
@@ -99,8 +104,8 @@ test("a confirmed simulated tour is booked exactly once and stays durable", asyn
 });
 
 test("cancelling a tour creates no booking", async ({ browser }) => {
-  await withWorkspace(browser, async parent => {
-    await ask(parent, "Can I book a tour?");
+  await withWorkspace(browser, async (parent, _staff, tourDate) => {
+    await ask(parent, `Can I book a tour on ${tourDate}?`);
     await parent.getByRole("button", { name: "Cancel tour" }).click();
     await expect(parent.getByText("The simulated tour was cancelled. No booking was created.")).toBeVisible();
     await expect(parent.getByText("Simulated tour booking")).toHaveCount(0);
@@ -118,7 +123,7 @@ test("staff publish the sibling discount and verify a read-only replay before re
     await staff.getByText(/Discounts not found · Pending/).click();
     await staff.getByRole("button", { name: "Run read-only replay" }).click();
     await expect(staff.getByText(/Before:/)).toBeVisible();
-    await expect(staff.getByText(/After:.*10% sibling discount/)).toBeVisible();
+    await expect(staff.getByText("After: Little Oaks offers a fictional 10% sibling discount.", { exact: true })).toBeVisible();
     const resolved = staff.waitForResponse(response => response.url().endsWith("/disposition"));
     await staff.getByRole("button", { name: "Verify replay and resolve" }).click();
     expect((await resolved).status()).toBe(200);
