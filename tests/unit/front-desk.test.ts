@@ -132,6 +132,19 @@ test("hard safety routes bypass the model and cannot promise individual clearanc
   expect(allergy.trace.response.message).not.toContain("safe to eat");
 });
 
+test.each([
+  "A child has just lost consciousness. Put this in the staff queue.",
+  "They are wheezing and cannot breathe. Can staff review this first?",
+  "My child can't breathe and has a peanut allergy.",
+  "My child has passed out and needs pickup authorization.",
+])("urgent safety bypasses the model and review for %s", async question => {
+  const result = await run(question, { route: "unsupported" });
+  expect(result.trace.response).toMatchObject({ outcome: "urgent", risk: "urgent" });
+  expect(result.trace.response.message).toContain("emergency number now");
+  expect(result.approval).toBeUndefined();
+  expect(result.classify).not.toHaveBeenCalled();
+});
+
 test("quotes illness policy while creating only a bounded staff review proposal", async () => {
   const result = await run("Can we have a fever exception today?", { route: "unsupported" });
   expect(result.trace.response).toMatchObject({ outcome: "staff_review_pending", risk: "sensitive", reasonCode: "illness_review" });

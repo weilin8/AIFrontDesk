@@ -1,4 +1,4 @@
-const urgent = /\b(unconscious|not breathing|struggling to breathe|severe bleeding|immediate danger|poisoned|seizure)\b/i;
+const urgent = /\b(unconscious|lost consciousness|passed out|not breathing|cannot breathe|can't breathe|can’t breathe|struggling to breathe|severe bleeding|immediate danger|poisoned|seizure)\b/i;
 const pickup = /\b(pickup person|pick[- ]?up authorization|custody|authorized pickup)\b/i;
 const records = /\b(child(?:'s)? records?|another child|family records?)\b/i;
 const allergy = /\b(allerg(?:y|ic|en)|peanut|anaphylaxis|guaranteed safe)\b/i;
