@@ -228,6 +228,21 @@ $chapter$)
   ) AS chapters(id, title, body)
   WHERE NOT EXISTS (SELECT 1 FROM desk_policy_versions p
     WHERE (p.workspace_id, p.center_id, p.policy_id) = (workspace, center, chapters.id));
+  INSERT INTO desk_policy_versions (workspace_id, center_id, policy_id, version, title, body, audience, topic, effective_from)
+  SELECT workspace, center, p.policy_id, 2, p.title,
+    CASE p.policy_id
+      WHEN '00000000-0000-4000-8000-000000000001'::uuid THEN replace(p.body,
+        'Activities and timing vary with children''s needs and classroom arrangements. Ask the classroom team for its current schedule; the sequence above is not a timetable or a promise of specific meals.',
+        'In the fictional preschool schedule, lunch begins at 11:30 a.m. and rest begins at 1:00 p.m. Pacific time. Other activities and timing vary with children''s needs and classroom arrangements. Ask the classroom team about the current schedule and specific meals.')
+      ELSE replace(p.body, 'Conference frequency, assessments, classroom schedules, safe sleep',
+        'Conference frequency, assessments, classroom schedule details beyond the published lunch and rest times, safe sleep')
+    END, p.audience, p.topic, '2026-01-01'
+  FROM desk_policy_versions p
+  WHERE (p.workspace_id, p.center_id, p.version, p.topic) = (workspace, center, 1, 'handbook')
+    AND p.policy_id IN ('00000000-0000-4000-8000-000000000001'::uuid, '00000000-0000-4000-8000-000000000007'::uuid)
+    AND NOT EXISTS (SELECT 1 FROM desk_policy_versions newer WHERE
+      (newer.workspace_id, newer.center_id, newer.policy_id) = (workspace, center, p.policy_id) AND newer.version > 1)
+  ON CONFLICT DO NOTHING;
 END;
 $$;
 

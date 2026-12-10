@@ -10,7 +10,7 @@ The program supports social and emotional development, communication and early l
 
 ## The daily routine
 
-A classroom day may include arrival and a welcome, meals or snacks, group and individual activities, indoor and outdoor play, handwashing and toileting, rest, and departure. Activities and timing vary with children's needs and classroom arrangements. Ask the classroom team for its current schedule; the sequence above is not a timetable or a promise of specific meals.
+A classroom day may include arrival and a welcome, meals or snacks, group and individual activities, indoor and outdoor play, handwashing and toileting, rest, and departure. In the fictional preschool schedule, lunch begins at 11:30 a.m. and rest begins at 1:00 p.m. Pacific time. Other activities and timing vary with children's needs and classroom arrangements. Ask the classroom team about the current schedule and specific meals.
 
 Children should wear comfortable clothing and footwear suitable for active play and changing weather. Outdoor opportunities are part of the day when conditions permit. Discuss any individual participation needs with staff.
 

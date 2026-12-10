@@ -25,6 +25,6 @@ The following details are not established in this handbook:
 - Meals and snacks, outside food, dietary accommodations, infant feeding, and allergy procedures.
 - Illness exclusions and return criteria beyond the 24-hour fever-free rule in [meals and health](04-meals-and-health.md), health documentation, medication and sunscreen procedures, and communicable-disease notices.
 - Supervision, emergency response and reunification, reporting, field-trip consent, transportation, and any animal or environmental rules.
-- Conference frequency, assessments, classroom schedules, safe sleep, accommodations, behavior response, and applicable individual support processes.
+- Conference frequency, assessments, classroom schedule details beyond the published lunch and rest times, safe sleep, accommodations, behavior response, and applicable individual support processes.
 
 Do not answer an unresolved question as if a decision has already been made. Refer the question to staff.
