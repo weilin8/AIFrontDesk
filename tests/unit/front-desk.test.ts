@@ -231,3 +231,29 @@ test("records the measured latency of each tool call instead of a constant", asy
   expect(tuition.trace.tools[0]).toMatchObject({ name: "tuition", outcome: "ok" });
   expect(tuition.trace.tools[0]?.latencyMs).toBeGreaterThan(0);
 });
+
+test("a dated reply carries calendar context without another model call", async () => {
+  const result = await run("How about November 11, 2027?", { route: "hours" }, "calendar");
+  expect(result.classify).not.toHaveBeenCalled();
+  expect(result.trace.response).toMatchObject({ outcome: "answered", intent: "calendar" });
+});
+
+test("tour choices show exact times and a dated reply binds only the selected slot for confirmation", async () => {
+  const second = "a9c9eb4a-ad11-4cc5-9883-936bb4545c94";
+  const { model, classify } = fixture({ route: "tour" });
+  const reads = createReadTools(() => Promise.resolve([
+    evidence("tour_slot", id, { slotId: id, startsAt: "2027-11-15T18:00:00Z", timeZone: "America/Los_Angeles" }),
+    evidence("tour_slot", second, { slotId: second, startsAt: "2027-11-15T23:30:00Z", timeZone: "America/Los_Angeles" }),
+  ]));
+  const execute = (question: string, priorIntent?: string) => runFrontDesk({
+    question, id, conversationId: id, priorIntent, session, model, reads, clock, checkpointer: new MemorySaver(),
+  });
+  const offered = await execute("Can I tour the center?");
+  expect(offered.trace.response.message).toContain("Other options are November 15, 2027 at 3:30 PM");
+  const selected = await execute("November 15, 2027 at 3:30 PM", "tour");
+  expect(classify).toHaveBeenCalledTimes(1);
+  expect(selected.approval).toMatchObject({ proposal: { kind: "tour", slotId: second } });
+  const unavailable = await execute("November 15, 2027 at 2:00 PM", "tour");
+  expect(unavailable.trace.response).toMatchObject({ outcome: "failed", message: "That time isn’t available for a simulated tour. Try another date or time." });
+  expect(unavailable.approval).toBeUndefined();
+});

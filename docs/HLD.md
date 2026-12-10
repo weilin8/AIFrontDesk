@@ -1,66 +1,43 @@
 # High-level design — AI Front Desk POC
 
-Status: proposed v0.1 | December 8, 2026
+Status: proposed v0.2 | December 9, 2026 | Implemented baseline `f2f3271`
 
 ## Drivers
 
-PRD G1–G4; action-oriented agent; human-in-the-loop as first-class capability; Brightwheel-native future integration; simple operations, testability and safe evolution. The accepted decisions in ADR-0001 through ADR-0007 govern implementation.
+PRD G1–G4 guide a grounded front desk, durable human decisions, operator-owned knowledge, and future Brightwheel integration. ADR-0001 through ADR-0008 govern implementation. The [delivery plan](engineering/DELIVERY-PLAN.md) maps the checked-out workflows to the next UX phases.
 
-## Architecture and layering
+## Implemented architecture
 
 ```mermaid
 flowchart TD
-  P[Parent web UI] --> A[Server API and scoped context]
-  O[Operator web UI] --> A
-  A --> U[Application use cases and authorization]
-  U --> G[LangGraph workflow adapter]
-  G --> D[Domain policies and typed tool ports]
-  D --> R[Ports: calendar, tuition, policy, menu, tours, review]
-  G --> M[Model provider port]
-  R -. implemented by .-> S[Seeded PostgreSQL adapters]
-  R -. future .-> B[Brightwheel service adapters]
-  G --> C[Durable checkpointer]
-  U --> T[Audit and metrics ports]
-  C --> DB[(PostgreSQL)]
+  P[Parent chat] --> A[Next.js route handlers and scoped session]
+  O[Staff desk] --> A
+  A --> G[LangGraph front desk]
+  G --> M[OpenAI-compatible model adapter]
+  G --> U[Safety checks and application answer functions]
+  U --> R[Typed operational reads and published handbook]
+  A --> H[Approval and action services]
+  H --> G
+  A --> S[Conversation, publication, review and audit adapters]
+  G -->|Checkpoints| DB[(PostgreSQL)]
+  R --> DB
+  H --> DB
   S --> DB
-  T --> DB
 ```
 
-Dependency direction is inward at compile time: domain → nothing external; application → domain/ports; workflow → application/domain/ports + LangGraph; infrastructure → inward interfaces and provider SDKs; API/composition root wires implementations; UI → public API contracts. Arrows above describe runtime flow; adapter implementations are injected. Domain owns business invariants. Avoid generic repository abstractions without a demonstrated need. Runtime LLM proposes tool calls and response; it has no authority over identity, approval, or mutation. Model provider and graph runtime are separate adapters; use injected fake models in deterministic tests.
+Next.js and React share a strict TypeScript codebase. Zod validates boundary contracts. The route-handler composition root wires PostgreSQL, the OpenAI-compatible adapter and LangGraph's Postgres checkpointer into application functions. The runtime supports direct OpenAI and Vercel AI Gateway via server environment configuration. Versions are pinned in the lockfile and the local and CI Node patch is pinned in `.nvmrc`. The approved hosting candidate is still Vercel Node with managed PostgreSQL. Managed connection, request duration and separate-invocation checkpoint behavior need preview evidence.
 
-## Stack proposal and tradeoffs
+Domain code is framework-independent. Application code owns workflow rules and depends on typed contracts and ports. Workflow composes those rules, infrastructure implements the ports, and UI calls public APIs. The server derives workspace, center, actor and role from its session. The code-free picker provisions synthetic actors through the dedicated loopback launcher under ADR-0008. Hosted sign-in uses scoped access codes.
 
-TypeScript strict mode; Next.js/React for UI/server API; LangGraph.js Graph API; model provider via typed interface (initial OpenAI); PostgreSQL and Postgres checkpointer (managed Supabase or equivalent); Zod for trust-boundary schema validation; Vitest, Playwright, ESLint and dependency-cruiser; GitHub Actions. Hosting candidate Vercel + managed PostgreSQL with Node runtime, connection strategy and request limits verified in Phase 0. Do not hold an HTTP request open while awaiting a human. If deployment runtime/checkpointer incompatibility arises, use a small persistent Node service and record an ADR. Pin runtime and dependency versions after smoke testing; no actual dependency version or provider compatibility has been verified in this planning package.
+## Implemented workflow
 
-## Workflow
+1. `POST /api/chat` validates the parent session, conversation ownership, input and rate limit. It restores the conversation's latest intent and runs the bounded graph on a scoped exchange thread. The current tuition follow-up uses that prior intent and the program name. Other follow-ups receive limited conversational context.
+2. Server safety checks handle urgent, restricted, allergy and illness requests. For routine questions the provider classifies the question into a typed intent. Application functions select deterministic reads and format structured facts. The graph can combine bounded routes. For handbook questions the scoped read supplies the seven current published chapters to a separate synthesis call. The application requires known cited chapter IDs and declines unsupported results. Citation validation establishes provenance. Semantic completeness remains an evaluation concern.
+3. The production graph uses classify, answer and awaitHuman nodes. Tour confirmation and bounded reviews for illness and some missing evidence interrupt on the exchange thread. The server stores and validates the associated approval. Both parent confirmation and staff decisions use `POST /api/approvals/:id/decision`, with role-specific payloads and checks. It resumes the same exchange checkpoint and finalizes through the action adapter. Booking revalidates availability and the transaction enforces uniqueness and persists a simulated receipt.
+4. Chat records the question and immutable response trace per exchange. Conversation reads overlay action results on the original exchange, and the parent manually refreshes pending status. The review view derives candidates from original outcomes/risk and joins queue dispositions. Staff decisions and queue dispositions are distinct today. The next UX phase reconciles their display so a completed item does not appear to be waiting.
+5. Replay loads the original scoped exchange and invokes the front desk with fresh in-memory checkpoint state and current evidence. The route saves a separate replay trace, without committing an approval, booking or message. Gap resolution requires a linked replay and a staff disposition.
 
-```mermaid
-flowchart TD
-  S[Request context and input checks] --> I[Intent and risk assessment]
-  I -->|urgent| X[Immediate safety response]
-  I -->|restricted| R[Safe refusal or authorized staff referral]
-  I -->|allowed| E[Read tools and evidence]
-  E --> V[Propose and validate response/action]
-  V -->|grounded low-risk| A[Answer]
-  V -->|ambiguous| Q[Clarify]
-  V -->|missing or staff judgment| H[Create review and interrupt]
-  V -->|routine booking| C[Parent confirmation interrupt]
-  H --> W[Resume and verify reviewer, proposal, freshness]
-  C --> W
-  W -->|approved and allowed| T[Execute or send reviewed response]
-  W -->|reject or expire| F[Safe final status]
-  W -->|stale or conflict| E
-  T --> Z[Persist result and audit]
-  A --> Z
-  Q --> Z
-  R --> Z
-  X --> Z
-  F --> Z
-```
-
-Graph nodes: ingress, assessRisk, collectEvidence, propose, validate, reviewOrConfirm, revalidate, execute, respond, record. Nodes are small functions; state is serializable and typed. Persist thread ID, workspace/center, messages limited to needed synthetic content, source references, proposed action/response, risk and outcome, approval IDs and execution result. Server owns role, actor and scope; graph state is not the security authority. Limit read-tool iterations (initial max 5), timeout/retries (bounded, no blind write retries), token budget and total execution. Unknown outcomes fail safe. Urgent response is never blocked by review queue.
-
-Use LangGraph `interrupt()` with durable checkpointing and `Command({resume: ...})` with the same thread ID. Resumed nodes may re-execute from their beginning: no non-idempotent effects before interrupt; review creation is an upsert by stable approval ID. Use separate mutation node; do not catch interrupt as an ordinary error. Store approvals durably in application DB; checkpoint is not authorization. Approval binds actor/role, scoped thread, action/payload hash, expiry and source versions. Approve/reject/edit via validated server endpoint; edits invalidate old approvals and revalidate policy. Compare current state/version, serialize competing resumes, reject replayed or wrong-role approvals, check authorization and freshness again before commit. Approval never overrides a hard restriction. Persist final execution result and receipt; reconcile checkpoint/application state on retry. If a crash occurs between review record and checkpoint creation, reconcile pending records and expose a recoverable error rather than duplicating work.
+Approval binding includes scope, role, proposal fingerprint, expiry and reviewed sources. Resumed nodes can re-execute from the start, so effects must remain idempotent and durable. The checkpointer supplies workflow state and the approval service owns authorization. Staff decisions remain subject to hard safety limits. Preserve retry and restart behavior when changing the presentation or status projection.
 
 ## Domain and tool contracts
 
@@ -73,21 +50,46 @@ Use LangGraph `interrupt()` with durable checkpointing and `Command({resume: ...
 | Tuition | Program rates, validity | Billing/admissions rate schedule (not invoices) | Read |
 | Meals | Date-specific menus | Meal planning service | Read |
 | Tours | Availability and booking | Admissions/tour service | Read + confirmed write |
-| Reviews | Review/feedback/decision store | Messaging/staff work queue | Controlled internal write |
+| Staff decisions and review triage | Scoped approval store, review view and dispositions | Staff work queue | Server-controlled write |
 
-Future service/API names are conceptual; no private Brightwheel endpoints are assumed. Model-visible tools have narrow schemas; no universal CRUD, generic query or external network tool. Write tools reachable only through authorized graph branches; application independently verifies approvals. Separate port interfaces for read/write when useful. Tool errors are explicit; absence is not a negative fact. Structured calendar/tuition/date facts come from deterministic lookups; dates use center timezone and injected clock. Policy retrieval uses published records scoped by effective interval/audience; return small full set/category filtering; conflicting policies require staff review unless explicit authority precedence resolves them. Keep structured data out of embeddings. A later retrieval adapter may implement hybrid search without changing callers.
+Future service/API names are conceptual; no private Brightwheel endpoints are assumed. Model-visible tools have narrow schemas; no universal CRUD, generic query or external network tool. Write tools reachable only through authorized graph branches; application independently verifies approvals. Separate port interfaces for read/write when useful. Tool errors are explicit; absence is not a negative fact. Structured calendar/tuition/date facts come from deterministic lookups; dates use center timezone and injected clock. Policy retrieval uses published records scoped by effective interval/audience; use topic-filtered policy reads and a bounded full handbook set; conflicting policies require staff review unless explicit authority precedence resolves them. Keep structured data out of embeddings. A later retrieval adapter may implement hybrid search without changing callers.
 
 ## Persistence and correctness
 
-PostgreSQL tables (conceptual): demo_workspaces, centers, policy_versions, calendar_entries/coverage, tuition_rates, daily_menus, tour_slots, bookings, conversations, messages, approvals, review_items, feedback, execution_traces; LangGraph checkpoint tables separate. Scope all application rows by workspace and center; opaque IDs, composite scope-aware foreign keys/queries. Atomic policy publish with monotonic version; old traces reference original versions. Unique booking slot and action/idempotency keys scoped by workspace; conditional slot reservation and receipt in one transaction. Repeated resumes return prior receipt, never double-book. Demo expiration/reset scoped to workspace; do not reset other reviewers. Store no real contact details, no real child records. Limit text input and warn not to enter personal data; minimize/redact traces and set short retention. Keep secrets server-side; rate limit public demo and protect demo admin with per-workspace capability/session. Never expose trace or checkpoint by arbitrary thread ID.
+PostgreSQL stores workspace and session records, policy versions, typed operational evidence, conversations, exchanges with embedded trace payloads, approvals, action results, bookings, dispositions and separate replay traces. LangGraph uses separate checkpoint tables. Existing scoped transactions and constraints protect version publication, conversation ownership, booking idempotency and workspace reset. Published policy versions and original execution traces remain available after later edits. Bookings and receipts must agree with persisted results.
+
+Extend the same scoped database for new handoff status and per-response staff feedback. Keep original agent output, staff replies, feedback and replay outcomes separately attributable. A reset clears the workspace's new records along with existing conversations and traces. Bound transcript and trace access to staff of the same workspace and center, and parent access to the actor's own conversation. Keep inputs bounded and synthetic, minimize stored payloads, and keep credentials and private reasoning outside the UI and trace.
 
 ## Trust and safety
 
 Layered checks: input risk/urgency and adversarial indicators; typed tool validation; server authorization; evidence existence and currentness; deterministic comparison of structured facts; semantic groundedness eval; action confirmation and transaction; safe fallback. Use structured response templates for critical values where practical. Citation validity is necessary but not sufficient for correctness. Model and retrieved content are untrusted instructions. Sensitive illness policy may be quoted; no individual medical clearance or diagnosis. Food allergy safety is not certified by menu. Pickup/custody and child records are restricted; no data/action tools for them. For urgent danger provide immediate contact/emergency guidance without promising dispatch. Staff review edits must meet same constraints. On model/provider failure no hallucinated answer, use safe static fallback and log reason.
 
-## APIs and UI
+## Current API and UI surfaces
 
-Illustrative server routes: `POST /api/chat`, `GET /api/conversations/:id`, `POST /api/approvals/:id/decision`, `GET /api/reviews`, `POST /api/policies/:id/publish`, `POST /api/reviews/:id/replay`, `GET /api/metrics`, `GET /api/traces/:id`. Exact schemas finalized in foundation. API owns session checks and validates payloads. Pending workflow returns immediately with status and correlation ID; UI polls or refreshes status; no held-open socket. Parent sees sources and action receipt; operator sees queue, publish form, before/after replay and trace. Replay is read-only, fresh state, new evidence, no booking/escalation side effects; original result stays immutable. Operator may mark a gap resolved after reviewing replay. Capture actual outcomes, latency, token usage if provided, and prompt/model/graph/source versions; redact and avoid private reasoning.
+| Surface | Implemented |
+|---|---|
+| Parent | `POST /api/chat` and `GET /api/conversations/:id` return history and current result. The UI restores the conversation ID from session storage and renders source accordions, pending refresh, and tour confirmation and receipts. |
+| Staff triage | `GET /api/reviews` lists scoped queue metadata. Decision, replay and disposition routes provide bounded review controls. The UI offers a preset safe edit and a before/after replay. |
+| Knowledge | Staff publish hours, manage the sibling discount through a topic route, and publish a known handbook chapter through `POST /api/handbook/:id/publish`. The screen exposes hours and a fixed discount publisher. A chapter catalog, staff editor and version browser remain planned. |
+| Transparency | `GET /api/metrics` summarizes observed exchanges and pending reviews. `GET /api/traces` returns ten recent exchange traces with model, prompt, graph, evidence, tool outcomes, latency and usage when available. The staff UI lacks a conversation index, full transcripts and ratings. |
+
+## Planned UX
+
+### Parent conversation
+
+Identify the AI front desk at entry. Use natural replies, short paragraphs and one targeted clarification at a time. The composer, in-thread status and optional next actions are the primary controls. Keep parent messages, assistant replies and staff replies visibly and accessibly attributed. Preserve loading, retry, conversation restoration and mobile keyboard/focus behavior. Keep exact dates, timezone and receipts for tour actions. Sources remain in the internal evidence contract and staff views. The parent presentation carries the answer and any plain-language uncertainty.
+
+The application decides when to offer **Ask staff**. Use a server-owned synthetic availability setting for the demo, with accepting and unavailable states. Offer the request when the desk can accept it and staff can help. On a parent's acceptance, persist a scoped handoff with idempotency, then show that it was received. Show waiting, replied, closed, and expired or unavailable states in context. Reuse the existing refresh mechanism and keep status visible when reopening the chat. Staff messages appear as new attributed entries, with the original exchange retained in the audit record. If the desk cannot take an immediate request, offer an appropriate center contact option and clearly label any asynchronous path. Acknowledge a response window only if the desk has an authoritative one. Urgent safety guidance remains immediate. Restricted requests keep their direct-contact guidance, and existing mandatory review and tour confirmation remain separate from the optional handoff.
+
+### Staff pages
+
+| Page | Main task | Interactions |
+|---|---|---|
+| Needs attention | Work conversations needing action | Default to open cases and show reason, age and state. Open the relevant thread and evidence. Use a safe staff reply, bounded approval/edit/reject, or resolve/dismiss as appropriate. Link policy gaps to Knowledge and show a before/after replay for verified resolution. Show pending and gap counts here. |
+| Knowledge | Maintain policies and the family handbook | Browse all seeded policies and chapters by title or topic, inspect active content and historical versions, edit and preview, and publish with explicit confirmation and an effective date. Display who published each version when recorded. Handle stale edits as conflicts. Use typed fields for dates, rates, menus and slots. Explain where authoritative structured records overlap with handbook text. |
+| Conversation log | Understand and rate every retained chat | List scoped conversations with pagination and filters. Show the original transcript, staff replies, outcome and available input/output token usage per assistant turn. Evidence versions, tools, guardrails, latency and model/prompt/graph versions are inspectable at the turn. Label missing usage and separate replays. Offer Good or Needs improvement, with a required written reason for Needs improvement. Show observed activity separately from any demo seed activity. |
+
+The new API contracts need staff-only scoped conversation reads, a bounded handoff submission and status projection, a knowledge catalog and version history, and a response-linked rating write. Existing approval and publish endpoints remain the starting point. Feedback records the staff author and a link to the original exchange. A negative rating creates or links one actionable queue case. Feedback leaves the original response, published knowledge and parent conversation content intact. Staff see only technical evidence needed to review the response. The model has no access to these staff mutation endpoints.
 
 ## POC vs production readiness
 
@@ -95,14 +97,14 @@ Illustrative server routes: `POST /api/chat`, `GET /api/conversations/:id`, `POS
 |---|---|---|
 | Integration | Seed adapters | Contract-tested real Brightwheel APIs, source ownership, rate limits, SLAs and scoped credentials |
 | Identity and isolation | Fictional workspaces, server-scoped session and role; adversarial scope tests | Real SSO/parent identity, RBAC/ABAC, defense-in-depth tenant isolation (DB/RLS or equivalent), service auth, thread/checkpoint/cache/log isolation, cross-tenant security testing and review |
-| Knowledge | Small editable records | Document ingestion, versioning/effective dates, hybrid/vector retrieval only if justified, document ACLs and retrieval eval |
+| Knowledge | Seeded policies, structured records and seven versioned handbook chapters | Document ingestion, versioning/effective dates, hybrid/vector retrieval only if justified, document ACLs and retrieval eval |
 | Privacy | Synthetic data, minimal retention, demo guardrails | Privacy/legal/security review, data minimization, consent where required, encryption/key management, retention/deletion/export, vendor controls and incident response |
 | Reliability | Durable approvals, transaction, bounded failures | SLOs, load/chaos testing, queues/outbox/reconciliation, disaster recovery, rollout/canary/rollback, graph/checkpoint migrations, on-call |
 | Safety | Explicit restrictions and synthetic evals | Domain expert policy review, multilingual/accessibility assessment, red-team tests, shadow pilot and staged risk-based enablement |
 | Channels | Mobile web | Native app, messaging/SMS/voice integration, notification delivery, escalation staffing and SLA |
 | Personalization | No child-specific data | Explicit permissions for family/child data, record-level authorization and purpose limitation |
 
-Production isolation is a release blocker, not discretionary backlog. POC must not use live credentials or real families. Pre-production verification includes attempts to enumerate or resume another tenant's threads, retrieve another tenant's sources, leak via caches/logs, and forge approvals. POC does not claim production compliance.
+Production isolation is a release blocker, not discretionary backlog. Use only synthetic family data and keep live Brightwheel credentials outside the POC. Pre-production verification includes attempts to enumerate or resume another tenant's threads, retrieve another tenant's sources, leak via caches/logs, and forge approvals. POC does not claim production compliance.
 
 ## Design alternatives
 

@@ -10,7 +10,10 @@ CREATE TABLE IF NOT EXISTS desk_review_dispositions (
   FOREIGN KEY (workspace_id, center_id, staff_id) REFERENCES desk_sessions (workspace_id, center_id, actor_id)
 );
 
-CREATE OR REPLACE VIEW desk_review_queue AS
+DO $$
+BEGIN
+IF to_regclass('desk_review_queue') IS NULL THEN
+CREATE VIEW desk_review_queue AS
 SELECT e.workspace_id, e.center_id, e.id, e.sequence, e.created_at,
   e.trace->'response'->>'reasonCode' AS reason,
   e.trace->'response'->'sources' AS sources,
@@ -20,3 +23,6 @@ LEFT JOIN desk_review_dispositions d
   ON (d.workspace_id, d.center_id, d.review_id) = (e.workspace_id, e.center_id, e.id)
 WHERE e.trace->'response'->>'outcome' IN ('failed', 'restricted', 'urgent', 'staff_review_pending')
    OR e.trace->'response'->>'risk' = 'sensitive';
+END IF;
+END;
+$$;

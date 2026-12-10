@@ -95,7 +95,7 @@ test("changed tour evidence or a missing source cannot be booked", async () => {
 
 test("cancelling a tour records a rejection without a booking", async () => {
   const response = await decide(post({ decision: "cancel" }), params());
-  expect(await response.json()).toMatchObject({ outcome: "rejected", reasonCode: "parent_cancelled" });
+  expect(await response.json()).toMatchObject({ outcome: "rejected", message: "The simulated tour was cancelled. No booking was created." });
   expect(fakes.complete).not.toHaveBeenCalled();
 });
 

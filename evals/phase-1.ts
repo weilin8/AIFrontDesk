@@ -47,9 +47,9 @@ async function signIn(request: ReturnType<typeof client>, accessCode: string) {
   return cookie;
 }
 
-function expected(answer: Awaited<ReturnType<typeof ask>>, sample: typeof fixture.first) {
+function expected(answer: Awaited<ReturnType<typeof ask>>, sample: typeof fixture.first, trace: ReturnType<typeof traceResponse.parse> | undefined) {
   return answer.latestResponse?.outcome === "answered" && answer.latestResponse.message.includes(sample.expectedTime)
-    && answer.latestResponse.sources.length === 1 && answer.latestResponse.sources[0]?.version === sample.expectedVersion;
+    && trace?.response.sources.length === 1 && trace.response.sources[0]?.version === sample.expectedVersion;
 }
 
 async function ask(request: ReturnType<typeof client>, cookie: string, message: string, conversationId?: string) {
@@ -66,11 +66,11 @@ async function exercise(request: ReturnType<typeof client>, parent: string, staf
   }, staff);
   const updated = await ask(request, parent, fixture.second.message, initial.conversationId);
   const unsupported = await ask(request, parent, fixture.unsupported.message);
-  const historyPreserved = updated.turns.some(turn => turn.role === "assistant" && turn.response.sources[0]?.version === 1);
   const traces = traceResponse.array().parse(await (await request("/api/traces", undefined, staff)).json());
+  const historyPreserved = updated.turns.some(turn => turn.role === "assistant" && turn.response.message.includes(fixture.first.expectedTime));
   const unsupportedPass = unsupported.latestResponse?.outcome === fixture.unsupported.expectedOutcome
-    && unsupported.latestResponse.reasonCode === "unsupported" && unsupported.latestResponse.sources.length === 0;
-  return { traces, results: [expected(initial, fixture.first), expected(updated, fixture.second), historyPreserved, unsupportedPass] };
+    && traces[0]?.response.reasonCode === "unsupported" && traces[0].response.sources.length === 0;
+  return { traces, results: [expected(initial, fixture.first, traces[2]), expected(updated, fixture.second, traces[1]), historyPreserved, unsupportedPass] };
 }
 
 async function main() {

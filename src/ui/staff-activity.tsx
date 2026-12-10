@@ -21,7 +21,7 @@ function ActivityGroup({ title, entries }: { title: string; entries: Metrics["ev
 
 function Activity({ metrics }: { metrics: Metrics }) {
   return <>
-    <p>Pending reviews: {metrics.pendingReviews}</p>
+    <p>Pending reviews: {metrics.pendingReviews} · Open knowledge gaps: {metrics.openGaps}</p>
     {!metrics.events.length && <p className="muted">There is no recorded activity in this workspace.</p>}
     <ActivityGroup title="Observed activity" entries={metrics.events.filter(event => event.origin === "observed")} />
     <ActivityGroup title="Demo seed activity" entries={metrics.events.filter(event => event.origin === "demo_seed")} />
@@ -48,9 +48,9 @@ export function StaffActivity() {
 
   useEffect(() => { void refresh(); }, []);
 
-  return <section className="card">
+  return <section aria-label="Workspace activity">
     <div className="session-bar">
-      <h2>Workspace activity</h2>
+      <h3>Workspace activity</h3>
       <button className="secondary" disabled={busy} onClick={() => { void refresh(); }}>Refresh activity</button>
     </div>
     {busy && <p role="status">Loading workspace activity…</p>}

@@ -11,6 +11,8 @@ import { frontDeskGraphVersion, frontDeskPromptVersion, type FrontDeskIntent, ty
 import type { ReadTools } from "../application/read-tools.ts";
 import { questionDate } from "../application/question-date.ts";
 
+import { explicitlyRequestsStaff } from "../application/staff-handoff.ts";
+
 const State = Annotation.Root({
   intent: Annotation<FrontDeskIntent | null>(),
   trace: Annotation<ExecutionTrace>(),
@@ -47,9 +49,16 @@ function staticAnswer(safety: ReturnType<typeof assessParentSafety>): FrontDeskA
 }
 
 function followUpIntent(question: string, priorIntent?: string): FrontDeskIntent | null {
+  const context = { modelVersion: "conversation_context", tokenUsage: null };
+  if ((priorIntent === "calendar" || priorIntent === "tour") && shortDateReply(question)) return { ...context, route: priorIntent };
   if (priorIntent !== "tuition") return null;
   const program = /\binfants?\b/i.test(question) ? "infant" : /\btoddlers?\b/i.test(question) ? "toddler" : /\bpreschools?\b/i.test(question) ? "preschool" : null;
-  return program ? { route: "tuition", program, modelVersion: "conversation_context", tokenUsage: null } : null;
+  return program ? { ...context, route: "tuition", program } : null;
+}
+
+function shortDateReply(question: string) {
+  return Boolean(questionDate(question)) &&
+    /^(?:(?:how about|what about|on|for)\s+)?(?:20\d{2}-\d{2}-\d{2}|[A-Za-z]+ \d{1,2},? 20\d{2})(?: at [\d:]+(?: [ap]m)?)?[?.!]*$/i.test(question);
 }
 
 type FrontDeskState = typeof State.State;
@@ -82,7 +91,7 @@ function classifyFailure(error: unknown) {
 }
 
 async function classifyQuestion(deps: RunFrontDesk, safety: ReturnType<typeof assessParentSafety>): Promise<StateUpdate> {
-  if (safety !== "routine") return { intent: null };
+  if (safety !== "routine" || explicitlyRequestsStaff(deps.question)) return { intent: null };
   const contextual = followUpIntent(deps.question, deps.priorIntent);
   if (contextual) return { intent: contextual };
   try {
@@ -100,13 +109,21 @@ const unavailableAnswer: FrontDeskAnswer = {
   }, tools: [],
 };
 
+function noIntentAnswer(question: string): FrontDeskAnswer {
+  if (!explicitlyRequestsStaff(question)) return unavailableAnswer;
+  return { tools: [], response: {
+    outcome: "failed", intent: "staff_contact", risk: "routine", reasonCode: "staff_requested", sources: [],
+    message: "I can help you get in touch with the Little Oaks office.",
+  } };
+}
+
 async function produceAnswer(deps: RunFrontDesk, safety: ReturnType<typeof assessParentSafety>, intent: FrontDeskIntent | null) {
   const { session, conversationId, clock, reads, id, question } = deps;
   const context = { ...session, conversationId, clock: { now: () => clock.now() } };
   const fixed = staticAnswer(safety);
   if (fixed) return { context, produced: fixed };
   if (safety === "illness") return { context, produced: await illnessAnswer(context, reads, id, () => clock.milliseconds()) };
-  if (!intent) return { context, produced: unavailableAnswer };
+  if (!intent) return { context, produced: noIntentAnswer(question) };
   const date = questionDate(question);
   intent = { ...intent, onDate: date ?? undefined };
   if (/\b(open|closed|closure|hours)\b/i.test(question) && date !== undefined) {
@@ -142,7 +159,7 @@ async function handbookResponse(deps: RunFrontDesk, context: RequestContext, que
   const tools = [{ name: "handbook", outcome: result.status, latencyMs: deps.clock.milliseconds() - started }];
   const failure: FrontDeskAnswer = { response: {
     outcome: "failed", intent: "unsupported", risk: "routine", reasonCode: "unsupported", sources: [],
-    message: "I could not verify that from current published records. Staff can review the request.",
+    message: "I could not verify that from current published records. I’m sorry I couldn’t find an answer.",
   }, tools };
   if (result.status !== "ok" || result.data.length !== 7 || !deps.model.answerHandbook) return failure;
   try {
@@ -176,7 +193,7 @@ export async function runFrontDesk(deps: RunFrontDesk) {
       const fingerprint = produced.approval ? approvalFingerprint(result.context, produced.approval) : undefined;
       return { fingerprint, trace: {
         id, graphVersion: frontDeskGraphVersion, promptVersion: frontDeskPromptVersion,
-        modelVersion: intent?.modelVersion ?? (safety === "routine" ? model.version : "not_invoked"),
+        modelVersion: intent?.modelVersion ?? (safety === "routine" && !explicitlyRequestsStaff(question) ? model.version : "not_invoked"),
         response: produced.response, latencyMs: clock.milliseconds() - start,
         tokenUsage: totalTokens(intent?.tokenUsage ?? null, produced), tools: produced.tools,
         guardrails: [{ name: "server_owned_scope", passed: true }, { name: "hard_safety_boundary", passed: true }],

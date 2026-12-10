@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
+import { conversationResponse } from "../../src/contracts/api.ts";
+import { traceResponse } from "../../src/contracts/operator.ts";
 import { provisionWorkspace } from "../../src/adapters/demo-workspaces.ts";
 
 async function signIn(page: Page, code: string) {
@@ -26,20 +28,20 @@ test("parent sees current hours and preserves original evidence after staff publ
     const firstResponse = page.waitForResponse(response => response.url().endsWith("/api/chat"));
     await ask(page, "What are your weekday hours?");
     await expect(page.getByText(/7:30 a.m. to 5:30 p.m./)).toBeVisible();
-    const original = await (await firstResponse).json() as { conversationId: string };
-    await page.getByText("Source details").click();
-    await expect(page.getByText(/Version 1 · Effective/)).toBeVisible();
+    const original = conversationResponse.parse(await (await firstResponse).json());
+    await expect(page.getByText("Source details")).toHaveCount(0);
     const staff = await staffContext.newPage();
     await signIn(staff, workspace.staff);
+    await staff.getByRole("button", { name: "Knowledge", exact: true }).click();
     await staff.getByLabel("Opens at").fill("08:00");
     await staff.getByLabel("Closes at").fill("17:00");
     await staff.getByRole("button", { name: "Publish hours" }).click();
     await expect(staff.getByText(/Published version 2/)).toBeVisible();
     await ask(page, "When do you open and close on weekdays?");
     await expect(page.getByText(/8:00 a.m. to 5:00 p.m./)).toBeVisible();
-    await page.getByText("Source details").last().click();
-    await expect(page.getByText(/Version 2 · Effective/)).toBeVisible();
-    await expect(page.getByText(/Version 1 · Effective/)).toBeVisible();
+    await expect(page.getByText("Source details")).toHaveCount(0);
+    const traces = traceResponse.array().parse(await (await staff.request.get("/api/traces")).json());
+    expect(traces.map(trace => trace.response.sources[0]?.version)).toEqual([2, 1]);
     await page.reload();
     await expect(page.getByText(/7:30 a.m. to 5:30 p.m./)).toBeVisible();
     await expect(page.getByText(/8:00 a.m. to 5:00 p.m./)).toBeVisible();
@@ -48,10 +50,12 @@ test("parent sees current hours and preserves original evidence after staff publ
     await expect(other.getByRole("heading", { name: "Chat with the front desk" })).toBeVisible();
     expect((await other.request.get(`/api/conversations/${original.conversationId}`)).status()).toBe(404);
     expect((await other.request.post("/api/demo/reset")).status()).toBe(401);
+    await staff.getByRole("button", { name: "Conversation log" }).click();
     await staff.getByRole("button", { name: "Refresh traces" }).click();
     await expect(staff.getByText("answered · published_policy", { exact: true })).toHaveCount(2);
     await staff.getByRole("button", { name: "Reset workspace", exact: true }).click();
     await staff.getByRole("button", { name: "Confirm reset" }).click();
+    await staff.getByRole("button", { name: "Knowledge", exact: true }).click();
     await expect(staff.getByText(/Published version 1/)).toBeVisible();
     expect((await page.request.get(`/api/conversations/${original.conversationId}`)).status()).toBe(404);
     await ask(other, "What are your weekday hours?");
@@ -83,7 +87,9 @@ test("staff triages an unsupported question in the actual workspace inbox", asyn
     await expect(staff.getByText("Unsupported · Dismissed")).toBeVisible();
     await expect(staff.getByText("Pending reviews: 0")).toBeVisible();
     await staff.reload();
+    await staff.getByLabel("Show cases").selectOption("all");
     await expect(staff.getByText("Unsupported · Dismissed")).toBeVisible();
+    await staff.getByRole("button", { name: "Conversation log" }).click();
     await expect(staff.getByText("failed · unsupported")).toBeVisible();
   } finally {
     await Promise.all([pool.end(), staffContext.close()]);

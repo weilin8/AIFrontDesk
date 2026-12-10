@@ -4,7 +4,6 @@ import { useEffect, useState, type SubmitEvent } from "react";
 import { hoursPolicyView, knowledgePolicyView, type HoursPolicyView, type KnowledgePolicyView } from "../contracts/api.ts";
 import { traceResponse, type ExecutionTrace } from "../contracts/operator.ts";
 import { ReviewInbox } from "./review-inbox.tsx";
-import { StaffActivity } from "./staff-activity.tsx";
 
 async function currentPolicy() {
   const response = await fetch("/api/demo/hours");
@@ -80,7 +79,7 @@ function TraceList() {
       <p>Trace <code>{trace.id}</code></p>
       <p>Model {trace.modelVersion} · Prompt {trace.promptVersion} · Graph {trace.graphVersion}</p>
       <p>{trace.latencyMs} ms {trace.tokenUsage && `· ${String(trace.tokenUsage.input)} input tokens · ${String(trace.tokenUsage.output)} output tokens`}</p>
-      {trace.response.sources.map(source => <p key={source.recordId}>{source.title} · Version {source.version}</p>)}
+      {trace.response.sources.map(source => <p key={source.recordId}>{source.title} · Version {source.version} · Effective {source.effectiveFrom}</p>)}
       {trace.tools.map(tool => <p key={tool.name}>{tool.name} · {tool.outcome} · {tool.latencyMs} ms</p>)}
       {trace.guardrails.map(guard => <p key={guard.name}>{guard.name} · {guard.passed ? "passed" : "failed"}</p>)}
     </details>)}
@@ -133,7 +132,7 @@ export function StaffDesk() {
   const [notice, setNotice] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [activityRevision, setActivityRevision] = useState(0);
+  const [view, setView] = useState<"Needs attention" | "Knowledge" | "Conversation log">("Needs attention");
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
   useEffect(() => {
     let active = true;
@@ -163,9 +162,13 @@ export function StaffDesk() {
   }
 
   return <>
-    <StaffActivity key={`activity:${String(workspaceRevision)}:${String(activityRevision)}`} />
-    <ReviewInbox key={`reviews:${String(workspaceRevision)}`} changed={() => { setActivityRevision(revision => revision + 1); }} />
-    <section className="card">
+    <nav className="session-bar" aria-label="Staff pages">
+      {(["Needs attention", "Knowledge", "Conversation log"] as const).map(page =>
+        <button className="secondary" aria-current={view === page ? "page" : undefined} key={page}
+          onClick={() => { setView(page); }}>{page}</button>)}
+    </nav>
+    {view === "Needs attention" && <ReviewInbox key={workspaceRevision} openKnowledge={() => { setView("Knowledge"); }} />}
+    {view === "Knowledge" && <><section className="card">
       <h2>Regular weekday hours</h2>
       {policy && <>
         <p className="muted">Published version {policy.source.version} · Effective {policy.source.effectiveFrom} · Pacific time</p>
@@ -173,8 +176,8 @@ export function StaffDesk() {
       </>}
       <p role="status">{notice}</p>
     </section>
-    <DiscountEditor key={`discount:${String(workspaceRevision)}`} />
-    <TraceList key={policy?.source.recordId} />
+    <DiscountEditor key={workspaceRevision} /></>}
+    {view === "Conversation log" && <TraceList key={workspaceRevision} /> }
     <section className="card">
       <h2>Reset demo workspace</h2>
       <p className="muted">Clear this workspace’s conversations, reviews, traces and policy changes.</p>

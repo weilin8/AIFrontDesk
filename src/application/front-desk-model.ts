@@ -21,4 +21,4 @@ export interface FrontDeskModel {
 }
 
 export const frontDeskPromptVersion = "front-desk-route-v1";
-export const frontDeskGraphVersion = "front-desk-phase-3-v2";
+export const frontDeskGraphVersion = "front-desk-phase-4-v1";

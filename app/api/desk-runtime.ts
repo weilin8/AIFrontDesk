@@ -30,3 +30,7 @@ export function deskClock() {
     milliseconds: () => Math.trunc(performance.now()),
   };
 }
+
+export function deskAvailability() {
+  return { accepting: process.env.DESK_STAFF_AVAILABILITY !== "unavailable", now: deskClock().now() };
+}

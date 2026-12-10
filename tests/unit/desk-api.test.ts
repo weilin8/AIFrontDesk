@@ -1,4 +1,7 @@
 import { GET as localSession, POST as profile } from "../../app/api/demo/profile/route.ts";
+import { POST as handoff } from "../../app/api/conversations/[id]/handoff/route.ts";
+import { GET as reviewDetail } from "../../app/api/reviews/[id]/route.ts";
+import { POST as staffReply } from "../../app/api/reviews/[id]/reply/route.ts";
 import { NextRequest } from "next/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { GET as session, POST as signIn, DELETE as signOut } from "../../app/api/demo/session/route.ts";
@@ -70,7 +73,7 @@ function resultRows(statement: string, result: boolean) {
 }
 
 function queries(role: string, { workspace = true, found = true, result = true, allowed = true } = {}) {
-  let exchange: { question: unknown; trace: unknown } | undefined;
+  let exchange: { question: unknown; trace: unknown; createdAt: Date } | undefined;
   function workspaceLookup(statement: string) {
     if (statement.includes("credential_hash =")) return { rows: found ? [{ ...actor, role }] : [] };
     if (statement.includes("FOR SHARE") || statement.includes("FOR UPDATE")) return { rowCount: workspace ? 1 : 0 };
@@ -81,7 +84,7 @@ function queries(role: string, { workspace = true, found = true, result = true, 
     const lookup = workspaceLookup(statement);
     if (lookup) return lookup;
     if (statement.includes("count(*)")) return { rows: [{ allowed }] };
-    if (statement.startsWith("INSERT INTO desk_exchanges")) exchange = { question: args[5], trace: args[6] };
+    if (statement.startsWith("INSERT INTO desk_exchanges")) exchange = { question: args[5], trace: args[6], createdAt: new Date("2027-11-10T18:00:00Z") };
     if (statement.includes("desk_exchanges")) return { rows: exchange ? [exchange] : [] };
     const stored = resultRows(statement, result);
     if (stored) return stored;
@@ -97,6 +100,8 @@ beforeEach(() => {
   vi.stubEnv("AI_GATEWAY_BASE_URL", "");
   vi.stubEnv("OPENAI_API_KEY", "");
   vi.stubEnv("OPENAI_MODEL", "");
+  vi.stubEnv("DESK_STAFF_AVAILABILITY", "accepting");
+  vi.stubEnv("DESK_DEMO_CLOCK", "2027-11-10T18:00:00Z");
   queries("staff");
 });
 
@@ -142,7 +147,7 @@ test("operator endpoints require staff in scope and distinguish invalid, stale, 
   expect((await publish(request(payload), params())).status).toBe(401);
 });
 
-test("parent chat keeps cited history, enforces scope and avoids provider calls for invalid requests", async () => {
+test("parent chat keeps history without disclosing evidence, enforces scope and avoids provider calls for invalid requests", async () => {
   expect((await chat(request({ message: "What are your hours?" }))).status).toBe(401);
   expect((await conversation(request(), params())).status).toBe(401);
   queries("parent");
@@ -153,7 +158,9 @@ test("parent chat keeps cited history, enforces scope and avoids provider calls 
   fakes.provider.mockResolvedValue(provider);
   const response = await chat(request({ message: "What are your hours?" }));
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ latestResponse: { outcome: "answered", sources: [{ recordId: id, version: 2 }] } });
+  const body: unknown = await response.json();
+  expect(body).toMatchObject({ latestResponse: { outcome: "answered", message: "Regular Monday through Friday hours are 8:00 a.m. to 5:00 p.m. Pacific time." } });
+  expect(body).not.toHaveProperty("latestResponse.sources");
   expect((await conversation(request(), params())).status).toBe(200);
   queries("parent", { workspace: false });
   expect((await chat(request({ message: "What are your hours?" }))).status).toBe(404);
@@ -183,12 +190,12 @@ test("operator metrics and review routes enforce staff scope and disposition rul
   const stamp = new Date("2027-11-10T18:00:00.000Z");
   fakes.query.mockImplementation((statement: string) => {
     if (statement.includes("credential_hash =")) return { rows: [actor] };
-    if (statement.includes("WITH event_counts")) return { rows: [{ pendingReviews: 1, events: [] }] };
+    if (statement.includes("WITH event_counts")) return { rows: [{ pendingReviews: 1, openGaps: 1, events: [] }] };
     if (statement.includes("SELECT id, reason")) return { rows: [{ id, reason: "unsupported", sources: [], status: "pending", createdAt: stamp }] };
-    if (statement.includes("SELECT status FROM desk_review_queue")) return { rows: [{ status: "pending" }] };
+    if (statement.includes("SELECT status, reason")) return { rows: [{ status: "pending", reason: "unsupported" }] };
     return { rowCount: 1 };
   });
-  expect(await (await metrics(request())).json()).toEqual({ pendingReviews: 1, events: [] });
+  expect(await (await metrics(request())).json()).toEqual({ pendingReviews: 1, openGaps: 1, events: [] });
   expect(await (await reviews(request())).json()).toMatchObject({ items: [{ id, traceId: id, createdAt: stamp.toISOString() }], nextCursor: null });
   expect((await reviews(new NextRequest("http://desk.local/?status=wrong", { headers: { cookie: `desk_session=${id}` } }))).status).toBe(400);
   expect((await disposition(request({ status: "wrong" }), params())).status).toBe(400);
@@ -199,7 +206,7 @@ test("operator metrics and review routes enforce staff scope and disposition rul
   expect(await saved.json()).toEqual({ status: "dismissed" });
   fakes.query.mockImplementation((statement: string) => {
     if (statement.includes("credential_hash =")) return { rows: [actor] };
-    if (statement.includes("SELECT status FROM desk_review_queue")) return { rows: [{ status: "dismissed" }] };
+    if (statement.includes("SELECT status, reason")) return { rows: [{ status: "dismissed" }] };
     return { rowCount: 1 };
   });
   expect((await disposition(request({ status: "resolved" }), params())).status).toBe(409);
@@ -240,4 +247,127 @@ test("local profile bootstrap requires the dedicated launcher and matching origi
   vi.stubEnv("DESK_LOCAL_DEMO_SECRET", "replacement-test-picker");
   expect((await localSession(restore)).status).toBe(401);
   vi.unstubAllEnvs();
+});
+
+const received = new Date("2027-11-10T18:00:00Z");
+const deadline = new Date("2027-11-11T18:00:00Z");
+const staffTrace = {
+  id, modelVersion: "not_invoked", promptVersion: "fixture", graphVersion: "fixture", latencyMs: 1,
+  response: { outcome: "failed", message: "Ask the center.", reasonCode: "staff_requested", sources: [], intent: "staff_contact", risk: "routine" },
+  tools: [], guardrails: [], tokenUsage: null,
+};
+const mandatoryReview = { ...staffTrace, response: {
+  ...staffTrace.response, outcome: "staff_review_pending", pendingActionId: id, reasonCode: "illness_review", intent: "illness", risk: "sensitive",
+} };
+
+function handoffQueries(role: string, {
+  eligible = true, closed = false, exists = false, found = true, workspace = true,
+} = {}) {
+  fakes.query.mockImplementation((statement: string) => {
+    if (statement.includes("credential_hash =")) return { rows: [{ ...actor, role }] };
+    if (statement.includes("FOR UPDATE")) return { rowCount: Number(workspace) };
+    if (statement.includes("SELECT e.trace, h.exchange_id")) return {
+      rows: found ? [{ trace: eligible ? staffTrace : mandatoryReview, closed, exists }] : [],
+    };
+    if (statement.includes("SELECT e.question, e.trace")) return {
+      rows: [{ trace: staffTrace, question: "Can I speak to a person?", createdAt: received, handoffExpiresAt: deadline }],
+    };
+    return { rowCount: 1 };
+  });
+}
+
+test("a handoff can be accepted only by the parent of an eligible saved exchange", async () => {
+  const payload = { exchangeId: id };
+  expect((await handoff(request(payload), params())).status).toBe(401);
+  handoffQueries("parent");
+  expect((await handoff(request(payload), params("bad"))).status).toBe(400);
+  expect((await handoff(request({}), params())).status).toBe(400);
+  handoffQueries("parent", { workspace: false });
+  expect((await handoff(request(payload), params())).status).toBe(404);
+  handoffQueries("parent", { found: false });
+  expect((await handoff(request(payload), params())).status).toBe(404);
+  handoffQueries("parent", { eligible: false });
+  expect((await handoff(request(payload), params())).status).toBe(409);
+  handoffQueries("parent", { closed: true });
+  expect((await handoff(request(payload), params())).status).toBe(409);
+  handoffQueries("parent");
+  expect((await handoff(request(payload), params())).status).toBe(200);
+  expect(fakes.query.mock.calls.filter(([sql]) => typeof sql === "string" && sql.includes("INSERT INTO desk_staff_handoffs"))).toHaveLength(1);
+  handoffQueries("parent", { exists: true });
+  vi.stubEnv("DESK_STAFF_AVAILABILITY", "unavailable");
+  expect((await handoff(request(payload), params())).status).toBe(200);
+  handoffQueries("parent");
+  expect((await handoff(request(payload), params())).status).toBe(200);
+  expect(fakes.query.mock.calls.filter(([sql]) => typeof sql === "string" && sql.includes("INSERT INTO desk_staff_handoffs"))).toHaveLength(1);
+});
+
+function replyQueries(role: string, reply: string | null, found: boolean, saved: boolean) {
+  fakes.query.mockImplementation((statement: string) => {
+    if (statement.includes("credential_hash =")) return { rows: [{ ...actor, role }] };
+    if (statement.includes("SELECT reply_message")) return { rows: found ? [{ reply_message: reply, staff_id: id }] : [] };
+    if (statement.includes("SET replied_at")) return { rowCount: Number(saved) };
+    return { rowCount: 1 };
+  });
+}
+
+test("staff replies require a pending handoff, accept only bounded wording and retry without another write", async () => {
+  const reply = { reply: "follow_up" };
+  replyQueries("parent", null, true, true);
+  expect((await staffReply(request(reply), params())).status).toBe(401);
+  replyQueries("staff", null, true, true);
+  expect((await staffReply(request(reply), params("bad"))).status).toBe(400);
+  expect((await staffReply(request({ reply: "arbitrary message" }), params())).status).toBe(400);
+  expect((await staffReply(request(reply), params())).status).toBe(200);
+  replyQueries("staff", "Thanks for reaching out to Little Oaks. Please contact the center office so we can help with your question.", true, false);
+  expect((await staffReply(request(reply), params())).status).toBe(200);
+  expect(fakes.query.mock.calls.filter(([sql]) => typeof sql === "string" && sql.includes("SET replied_at"))).toHaveLength(1);
+  replyQueries("staff", "Different reply", true, false);
+  expect((await staffReply(request(reply), params())).status).toBe(409);
+  replyQueries("staff", null, false, false);
+  expect((await staffReply(request(reply), params())).status).toBe(404);
+});
+
+function reviewQueries({ role = "staff", item = true, exchange = true, decision = false, approval = true } = {}) {
+  const status = decision ? "resolved" : "pending";
+  const resultAt = decision ? deadline : null;
+  const result = decision ? { ...staffTrace.response, outcome: "rejected" } : null;
+  fakes.query.mockImplementation((statement: string) => {
+    if (statement.includes("credential_hash =")) return { rows: [{ ...actor, role }] };
+    if (statement.includes("SELECT id, reason")) return {
+      rows: item ? [{ id, reason: "illness_review", sources: [], status, createdAt: received }] : [],
+    };
+    if (statement.includes('AS "conversationId", trace')) return {
+      rows: exchange ? [{ question: "Can I get an exception?", conversationId: id, trace: mandatoryReview }] : [],
+    };
+    if (statement.includes("SELECT e.question")) return { rows: [{
+      trace: mandatoryReview, question: "Can I get an exception?", createdAt: received, expiresAt: deadline,
+      resultAt, result,
+    }] };
+    if (statement.includes("SELECT conversation_id")) return { rows: approval ? [{
+      conversationId: id, requesterId: id, proposal: { kind: "review", message: "Please contact the center.", sources: [] }, resolution: null,
+    }] : [] };
+    return { rowCount: 1 };
+  });
+}
+
+test("only a scoped queue item opens the staff conversation and the recorded decision is attributed", async () => {
+  reviewQueries({ role: "parent" });
+  expect((await reviewDetail(request(), params())).status).toBe(401);
+  reviewQueries({ item: false });
+  expect((await reviewDetail(request(), params("bad"))).status).toBe(400);
+  expect((await reviewDetail(request(), params())).status).toBe(404);
+  reviewQueries({ exchange: false });
+  expect((await reviewDetail(request(), params())).status).toBe(404);
+  reviewQueries({ approval: false });
+  expect(await (await reviewDetail(request(), params())).json()).toMatchObject({ approval: null });
+  reviewQueries();
+  expect(await (await reviewDetail(request(), params())).json()).toMatchObject({
+    approval: { id, draft: "Please contact the center." },
+  });
+  reviewQueries({ decision: true });
+  expect(await (await reviewDetail(request(), params())).json()).toMatchObject({
+    approval: null, conversation: { turns: [
+      { role: "parent" }, { role: "assistant", response: { outcome: "closed" } }, { role: "staff", author: "Little Oaks staff" },
+    ] },
+  });
 });
