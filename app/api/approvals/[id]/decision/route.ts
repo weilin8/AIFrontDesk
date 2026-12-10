@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { approvalDecision, agentResponse, parentConfirmation, resourceParams, type AgentAnswer } from "../../../../../src/contracts/api.ts";
+import { approvalDecision, agentResponse, parentAnswerView, parentConfirmation, resourceParams, type AgentAnswer } from "../../../../../src/contracts/api.ts";
 import type { HumanDecision } from "../../../../../src/contracts/human-approval.ts";
 import { inWorkspace } from "../../../../../src/adapters/postgres-chat.ts";
 import { completeTour, pendingAction, saveActionResult, storedActionResult } from "../../../../../src/adapters/postgres-actions.ts";
@@ -65,6 +65,10 @@ async function replayedResult(session: Session, action: NonNullable<Awaited<Retu
   return storedActionResult(db().pool, session, id);
 }
 
+function decisionResponse(session: Session, answer: AgentAnswer) {
+  return json(session.role === "parent" ? parentAnswerView(answer) : answer);
+}
+
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   return handle(async () => {
     const session = await signedSession(request);
@@ -78,9 +82,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const action = await pendingAction(db().pool, session, id);
     if (!action) return problem(404, "not_found");
     const existing = await replayedResult(session, action, id, decision);
-    if (existing) return json(existing);
+    if (existing) return decisionResponse(session, existing);
     if (!await decide(session, action, id, decision)) return problem(409, "conflict");
     const response = await finalize(session, action, id, decision);
-    return response ? json(response) : problem(409, "conflict");
+    return response ? decisionResponse(session, response) : problem(409, "conflict");
   });
 }

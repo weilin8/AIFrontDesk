@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { dateOnly, opaqueId, sourceRef, text } from "./sources.ts";
+import { handoffStatus } from "./handoff.ts";
+import { dateOnly, instant, opaqueId, sourceRef, text } from "./sources.ts";
 import { bookingReceipt } from "./tools.ts";
 
 export const chatInput = z.strictObject({ conversationId: opaqueId.optional(), message: text });
@@ -23,7 +24,7 @@ export const apiError = z.strictObject({
   requestId: opaqueId,
 });
 export const reviewListQuery = z.strictObject({
-  status: z.enum(["pending", "resolved", "dismissed"]).optional(),
+  status: z.enum(["pending", "resolved", "dismissed", "expired"]).optional(),
   cursor: opaqueId.optional(),
 });
 export const replayInput = z.strictObject({});
@@ -52,21 +53,37 @@ export const agentResponse = z.discriminatedUnion("outcome", [
   response.extend({ outcome: z.literal("action_completed"), receipt: bookingReceipt }),
 ]);
 
+const parentAnswerBase = { message: text };
+export const parentAnswer = z.discriminatedUnion("outcome", [
+  z.strictObject({ ...parentAnswerBase, outcome: z.enum(["answered", "clarification_required", "restricted", "urgent", "failed", "rejected", "expired", "closed"]) }),
+  z.strictObject({ ...parentAnswerBase, outcome: z.enum(["confirmation_required", "staff_review_pending"]), pendingActionId: opaqueId }),
+  z.strictObject({ ...parentAnswerBase, outcome: z.literal("action_completed"), receipt: bookingReceipt }),
+]);
+
 const turn = z.discriminatedUnion("role", [
-  z.strictObject({ role: z.literal("parent"), message: text }),
-  z.strictObject({ role: z.literal("assistant"), response: agentResponse }),
+  z.strictObject({ role: z.literal("parent"), exchangeId: opaqueId, message: text }),
+  z.strictObject({ role: z.literal("assistant"), exchangeId: opaqueId, response: parentAnswer, handoff: handoffStatus.optional() }),
+  z.strictObject({ role: z.literal("staff"), exchangeId: opaqueId, author: z.literal("Little Oaks staff"), message: text, sentAt: instant }),
 ]);
 export const conversationResponse = z.strictObject({
   conversationId: opaqueId,
   turns: z.array(turn),
-  latestResponse: agentResponse.nullable(),
+  latestResponse: parentAnswer.nullable(),
 });
+
+export function parentAnswerView(answer: AgentAnswer): ParentAnswer {
+  const { message } = answer;
+  if ("pendingActionId" in answer) return { outcome: answer.outcome, message, pendingActionId: answer.pendingActionId };
+  if ("receipt" in answer) return { outcome: answer.outcome, message, receipt: answer.receipt };
+  return { outcome: answer.outcome, message };
+}
 
 export const demoSignIn = z.strictObject({ accessCode: opaqueId });
 export const demoSessionView = z.strictObject({ role: z.enum(["parent", "staff"]) });
 export const hoursPolicyView = z.strictObject({ body: z.string(), source: sourceRef });
 export const knowledgePolicyView = z.strictObject({ content: z.string(), source: sourceRef }).nullable();
 export type Conversation = z.infer<typeof conversationResponse>;
+export type ParentAnswer = z.infer<typeof parentAnswer>;
 export type AgentAnswer = z.infer<typeof agentResponse>;
 export type HoursPolicyView = z.infer<typeof hoursPolicyView>;
 export type PolicyPublication = z.infer<typeof policyPublish>;

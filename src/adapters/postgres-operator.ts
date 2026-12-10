@@ -1,47 +1,90 @@
 import type { z } from "zod";
 import type { reviewListQuery } from "../contracts/api.ts";
-import { metricsResponse, reviewsResponse } from "../contracts/operator.ts";
+import { metricsResponse, reviewItem, reviewsResponse } from "../contracts/operator.ts";
 import { traceResponse, type ExecutionTrace } from "../contracts/operator.ts";
 import type { DemoSession } from "../domain/demo-session.ts";
 import type { Database } from "./demo-workspaces.ts";
+import { closeHandoff } from "./postgres-handoff.ts";
+
+const currentStatus = `CASE WHEN status = 'pending' AND expires_at <= $3 THEN 'expired' ELSE status END`;
+const reviewScope = `SELECT id, reason, sources, sequence, created_at, has_handoff, approval_id,
+  ${currentStatus} AS status FROM desk_review_queue WHERE (workspace_id, center_id) = ($1, $2)`;
+
+interface ReviewRow {
+  id: string;
+  reason: string;
+  sources: unknown;
+  status: string;
+  createdAt: Date;
+}
+
+function reviewView(row: ReviewRow) {
+  return reviewItem.parse({ ...row, traceId: row.id, createdAt: row.createdAt.toISOString() });
+}
 
 const pageSize = 20;
 type TerminalStatus = "resolved" | "dismissed";
 
-export async function reviewQueue(client: Database, session: DemoSession, query: z.infer<typeof reviewListQuery>) {
-  const { rows } = await client.query<{ id: string; reason: string; sources: unknown; status: string; createdAt: Date }>(`
-    SELECT id, reason, sources, status, created_at AS "createdAt" FROM desk_review_queue
-    WHERE (workspace_id, center_id) = ($1, $2)
-      AND ($3::text IS NULL OR status = $3)
-      AND ($4::uuid IS NULL OR sequence < (SELECT sequence FROM desk_review_queue
-        WHERE (workspace_id, center_id, id) = ($1, $2, $4)))
-    ORDER BY sequence DESC LIMIT $5`,
-  [session.workspaceId, session.centerId, query.status ?? null, query.cursor ?? null, pageSize + 1]);
+export async function reviewQueue(client: Database, session: DemoSession, query: z.infer<typeof reviewListQuery>, now: Date) {
+  const { rows } = await client.query<ReviewRow>(`
+    SELECT id, reason, sources, status, created_at AS "createdAt" FROM (${reviewScope}) scoped
+    WHERE ($4::text IS NULL OR status = $4)
+      AND ($5::uuid IS NULL OR sequence < (SELECT sequence FROM desk_review_queue
+        WHERE (workspace_id, center_id, id) = ($1, $2, $5)))
+    ORDER BY sequence DESC LIMIT $6`,
+  [session.workspaceId, session.centerId, now, query.status ?? null, query.cursor ?? null, pageSize + 1]);
   return reviewsResponse.parse({
-    items: rows.slice(0, pageSize).map(row => ({ ...row, traceId: row.id, createdAt: row.createdAt.toISOString() })),
+    items: rows.slice(0, pageSize).map(reviewView),
     nextCursor: rows.length > pageSize ? rows[pageSize - 1]?.id : null,
   });
 }
 
-export async function recordDisposition(client: Database, session: DemoSession, id: string, status: TerminalStatus, replayTraceId?: string) {
+export async function queueItem(client: Database, session: DemoSession, id: string, now: Date) {
+  const { rows } = await client.query<ReviewRow>(`
+    SELECT id, reason, sources, status, created_at AS "createdAt" FROM (${reviewScope}) scoped WHERE id = $4`,
+  [session.workspaceId, session.centerId, now, id]);
+  return rows[0] ? reviewView(rows[0]) : null;
+}
+
+async function verifiedReplay(client: Database, scope: string[], replayTraceId: string) {
+  const replay = await client.query(`SELECT 1 FROM desk_replays
+    WHERE (workspace_id, center_id, original_trace_id, replay_trace_id) = ($1, $2, $3, $4)
+      AND trace->'response'->>'outcome' = 'answered'`, [...scope, replayTraceId]);
+  return replay.rowCount === 1;
+}
+
+interface DispositionItem {
+  status: string;
+  reason: string;
+  has_handoff: boolean;
+  approval_id: string | null;
+}
+
+function needsReplay(item: DispositionItem) {
+  return !item.has_handoff || item.reason.startsWith("discounts_");
+}
+
+function couldDispose(item: DispositionItem) {
+  return item.status === "pending" && (!item.approval_id || item.reason.startsWith("discounts_"));
+}
+
+export async function recordDisposition(
+  client: Database, session: DemoSession, id: string, status: TerminalStatus, now: Date, replayTraceId?: string,
+) {
   const scope = [session.workspaceId, session.centerId, id];
-  const { rows } = await client.query<{ status: string }>(
-    "SELECT status FROM desk_review_queue WHERE (workspace_id, center_id, id) = ($1, $2, $3)", scope,
+  const { rows } = await client.query<DispositionItem>(
+    `SELECT status, reason, has_handoff, approval_id FROM (${reviewScope}) scoped WHERE id = $4`,
+    [session.workspaceId, session.centerId, now, id],
   );
-  const current = rows[0]?.status;
-  if (current === undefined) return "missing";
-  if (current === status) return "saved";
-  if (current !== "pending") return "conflict";
-  if (status === "resolved") {
-    if (!replayTraceId) return "conflict";
-    const replay = await client.query(`SELECT 1 FROM desk_replays
-      WHERE (workspace_id, center_id, original_trace_id, replay_trace_id) = ($1, $2, $3, $4)`, [...scope, replayTraceId]);
-    if (replay.rowCount !== 1) return "conflict";
-  }
-  await client.query(`INSERT INTO desk_review_dispositions (workspace_id, center_id, review_id, staff_id, status)
-    VALUES ($1, $2, $3, $4, $5)`, [...scope, session.actorId, status]);
-  if (replayTraceId) await client.query(`UPDATE desk_review_dispositions SET replay_trace_id = $4
-    WHERE (workspace_id, center_id, review_id) = ($1, $2, $3)`, [...scope, replayTraceId]);
+  const item = rows[0];
+  if (!item) return "missing";
+  if (item.status === status) return "saved";
+  if (!couldDispose(item)) return "conflict";
+  const replayRequired = status === "resolved" && needsReplay(item);
+  if (replayTraceId ? !await verifiedReplay(client, scope, replayTraceId) : replayRequired) return "conflict";
+  await client.query(`INSERT INTO desk_review_dispositions (workspace_id, center_id, review_id, staff_id, status, replay_trace_id)
+    VALUES ($1, $2, $3, $4, $5, $6)`, [...scope, session.actorId, status, replayTraceId ?? null]);
+  if (item.has_handoff) await closeHandoff(client, session, id, now);
   return "saved";
 }
 
@@ -58,16 +101,17 @@ export async function saveReplay(client: Database, session: DemoSession, origina
     VALUES ($1, $2, $3, $4, $5::jsonb)`, [session.workspaceId, session.centerId, originalTraceId, trace.id, trace]);
 }
 
-export async function operatorMetrics(client: Database, session: DemoSession) {
+export async function operatorMetrics(client: Database, session: DemoSession, now: Date) {
   const { rows } = await client.query<{ pendingReviews: number; events: unknown }>(`
     WITH event_counts AS (
       SELECT trace->'response'->>'intent' AS topic, trace->'response'->>'outcome' AS outcome, count(*)::int AS count
       FROM desk_exchanges WHERE (workspace_id, center_id) = ($1, $2)
       GROUP BY topic, outcome
     )
-    SELECT (SELECT count(*)::int FROM desk_review_queue
-      WHERE (workspace_id, center_id) = ($1, $2) AND status = 'pending') AS "pendingReviews",
+    , open_reviews AS (SELECT reason FROM (${reviewScope}) scoped WHERE status = 'pending')
+    SELECT (SELECT count(*)::int FROM open_reviews) AS "pendingReviews",
+      (SELECT count(*)::int FROM open_reviews WHERE reason LIKE 'discounts_%' OR reason IN ('missing_policy', 'unsupported')) AS "openGaps",
       coalesce(jsonb_agg(jsonb_build_object('topic', topic, 'outcome', outcome, 'count', count, 'origin', 'observed')
-        ORDER BY topic, outcome), '[]'::jsonb) AS events FROM event_counts`, [session.workspaceId, session.centerId]);
+        ORDER BY topic, outcome), '[]'::jsonb) AS events FROM event_counts`, [session.workspaceId, session.centerId, now]);
   return metricsResponse.parse(rows[0]);
 }

@@ -10,8 +10,17 @@ import type { Database } from "./demo-workspaces.ts";
 export async function pendingAction(db: Database, session: DemoSession, id: string) {
   const { rows } = await db.query<{ conversationId: string; requesterId: string; proposal: unknown; resolution: unknown }>(`
     SELECT conversation_id AS "conversationId", requester_id AS "requesterId", proposal, resolution
-    FROM desk_approvals WHERE (workspace_id, center_id, id) = ($1, $2, $3)`,
-  [session.workspaceId, session.centerId, id]);
+    FROM desk_approvals a WHERE (a.workspace_id, a.center_id, a.id) = ($1, $2, $3)
+    AND (($4 = 'parent' AND proposal->>'kind' = 'tour' AND requester_id = $5
+        AND (a.resolution IS NOT NULL OR NOT EXISTS (
+          SELECT 1 FROM desk_exchanges current_offer JOIN desk_exchanges newer
+            ON (current_offer.workspace_id, current_offer.center_id, current_offer.conversation_id) =
+              (newer.workspace_id, newer.center_id, newer.conversation_id)
+          WHERE (current_offer.workspace_id, current_offer.center_id, current_offer.id) = ($1, $2, $3)
+            AND newer.sequence > current_offer.sequence AND newer.trace->'response'->>'outcome' = 'confirmation_required'
+        )))
+      OR ($4 = 'staff' AND proposal->>'kind' = 'review'))`,
+  [session.workspaceId, session.centerId, id, session.role, session.actorId]);
   const row = rows[0];
   return row ? {
     ...row, proposal: approvalProposal.parse(row.proposal),
@@ -76,7 +85,7 @@ export async function completeTour(
     }
     const response: AgentAnswer = {
       outcome: "action_completed", intent: "tour", risk: "routine", reasonCode: "simulated_booking_created",
-      message: "Your simulated tour is booked exactly once.", sources: [approvedSource], receipt,
+      message: "Your simulated tour is booked.", sources: [approvedSource], receipt,
     };
     const saved = await saveActionResult(connection, session, conversationId, approvalId, response);
     await connection.query("COMMIT");

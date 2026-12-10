@@ -33,3 +33,18 @@ details { border-top: 1px solid #d3dbce; padding: .65rem 0 .2rem; margin-top: .5
 summary { cursor: pointer; }
 [role="alert"] { color: #8e261f; }
 .tour-receipt { border-top: 1px solid #d3dbce; margin-top: .55rem; padding-top: .55rem; }
+.chat-history > .staff { background: #eceafa; border-left: 3px solid #655787; }
+.chat-history > div > strong { display: block; font-size: .78rem; color: #40584a; }
+.chat-history p { white-space: pre-wrap; }
+.request-status { font-weight: 600; font-size: .9rem; }
+.refresh-chat { margin: 0 0 .8rem; }
+.ask-form { grid-template-columns: minmax(0, 1fr) auto; }
+.ask-form label, .ask-form [role="status"] { grid-column: 1 / -1; }
+.focused-exchange { outline: 1px solid #71877b; }
+a { color: #285440; }
+select, textarea { font: inherit; color: inherit; min-height: 2.75rem; max-width: 100%; padding: .5rem; border: 1px solid #71877b; border-radius: .5rem; }
+.review-case { margin-top: .6rem; padding: .75rem 0; border-top: 1px solid #d3dbce; }
+.review-case .times { justify-content: start; margin: .6rem 0; }
+.review-case form { margin: .75rem 0; }
+[aria-current="page"] { box-shadow: inset 0 -3px #285440; }
+.reply-options { display: block; width: 100%; }

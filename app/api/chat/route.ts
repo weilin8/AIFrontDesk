@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { chatInput } from "../../../src/contracts/api.ts";
-import { belowChatLimit, history, inWorkspace, openConversation, recordExchange } from "../../../src/adapters/postgres-chat.ts";
+import { belowChatLimit, history, inWorkspace, latestIntent, openConversation, recordExchange } from "../../../src/adapters/postgres-chat.ts";
 import { postgresApprovalStore } from "../../../src/adapters/postgres-approval.ts";
 import { postgresReadTools } from "../../../src/adapters/postgres-read-tools.ts";
 import { humanApprovals } from "../../../src/application/human-approval.ts";
 import { phaseThreeApprovalValidator } from "../../../src/application/phase-three-approval.ts";
 import { frontDeskApprovalCheckpoint, runFrontDesk } from "../../../src/workflow/front-desk-graph.ts";
 import { handle, json, problem, readInput, signedSession } from "../desk-http.ts";
-import { configuredModel, db, deskClock } from "../desk-runtime.ts";
+import { configuredModel, db, deskAvailability, deskClock } from "../desk-runtime.ts";
 
 type Exchange = Awaited<ReturnType<typeof runFrontDesk>>;
 
-async function startHandoff(
+async function startApproval(
   exchange: Exchange,
   scope: { pool: ReturnType<typeof db>["pool"]; checkpointer: ReturnType<typeof db>["checkpointer"]; reads: ReturnType<typeof postgresReadTools>;
     session: NonNullable<Awaited<ReturnType<typeof signedSession>>>; conversationId: string },
@@ -27,7 +27,7 @@ async function startHandoff(
   exchange.trace.response = {
     outcome: "failed", intent: exchange.trace.response.intent, risk: exchange.trace.response.risk,
     reasonCode: `handoff_${outcome}`, sources: exchange.trace.response.sources,
-    message: "I could not create a durable staff handoff. No review or action was promised.",
+    message: "I couldn’t save this request. Please try again.",
   };
 }
 
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     const opened = await inWorkspace(pool, session, async client => {
       if (!await belowChatLimit(client, session)) return problem(429, "unavailable");
       if (!await openConversation(client, session, id, Boolean(input.conversationId))) return problem(404, "not_found");
-      return history(client, session, id);
+      return { priorIntent: await latestIntent(client, session, id) };
     }, true);
     if (opened instanceof Response) return opened;
     if (!opened) return problem(404, "not_found");
@@ -50,13 +50,13 @@ export async function POST(request: NextRequest) {
     const clock = deskClock();
     const reads = postgresReadTools(pool);
     const exchange = await runFrontDesk({
-      id: exchangeId, conversationId: id, question: input.message, priorIntent: opened.latestResponse?.intent,
+      id: exchangeId, conversationId: id, question: input.message, priorIntent: opened.priorIntent,
       session, checkpointer, model: configuredModel(), reads, clock,
     });
-    await startHandoff(exchange, { pool, checkpointer, reads, session, conversationId: id });
+    await startApproval(exchange, { pool, checkpointer, reads, session, conversationId: id });
     return await inWorkspace(pool, session, async client => {
       await recordExchange(client, session, id, exchange);
-      return json(await history(client, session, id));
+      return json(await history(client, session, id, deskAvailability()));
     }, true) ?? problem(404, "not_found");
   });
 }

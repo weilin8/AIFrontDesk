@@ -1,6 +1,6 @@
 # UX mockups
 
-Static HTML/CSS mockups of the AI Front Desk POC experience, for review before Phase 1 work starts. These files are design references, not product source. They are not covered by the `src/` quality gates and must not be imported by the app.
+These static HTML/CSS mockups capture the original pre-Phase 1 proposal. The [current UX design](../../docs/HLD.md#planned-ux) and [delivery plan](../../docs/engineering/DELIVERY-PLAN.md#subsequent-phases) specify conversational parent replies with staff-only source detail and three staff pages. Keep these mockups as historical design references outside the app.
 
 Open `index.html` in a browser (`open design/mockups/index.html`). No build step or dependencies.
 
@@ -21,7 +21,7 @@ All data is fictional (Little Oaks Preschool). Every number, version, latency an
 | `eng-trace.html` | Engineering reviewer | E-01 |
 | `eng-evals.html` | Engineering reviewer | E-02, Q-12 layout |
 
-## Open UX questions for review
+## Questions from the original mockup review
 
 1. **Exception request trigger.** The mockup creates a staff review only after the parent taps "Request an exception". The other option is to create it automatically whenever an exception is implied. P-07 allows either.
 2. **Staff reply attribution.** Staff-approved replies use a separate purple "Little Oaks staff · reviewed" style. Should an approved AI draft that staff didn't edit be labeled differently from a reply staff rewrote?

@@ -29,7 +29,7 @@ test("review and metric contracts identify staff verification, replay, and demo 
   expect(reviewDisposition.safeParse({ status: "resolved", replayTraceId: id }).success).toBe(true);
   expect(reviewDisposition.safeParse({ status: "resolved", replayTraceId: "invalid" }).success).toBe(false);
   expect(metricsResponse.safeParse({
-    pendingReviews: 2,
+    pendingReviews: 2, openGaps: 1,
     events: [{ topic: "tuition", outcome: "answered", count: 10, origin: "observed" }],
   }).success).toBe(true);
 });

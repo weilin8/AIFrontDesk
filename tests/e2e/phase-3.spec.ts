@@ -1,5 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import pg from "pg";
+import { conversationResponse } from "../../src/contracts/api.ts";
+import { traceResponse } from "../../src/contracts/operator.ts";
 import { provisionWorkspace, resolveSession } from "../../src/adapters/demo-workspaces.ts";
 import { addUpcomingTour, publishBrowserEvidence } from "../support/phase-three-evidence.ts";
 
@@ -13,7 +15,9 @@ async function ask(page: Page, question: string) {
   const sent = page.waitForResponse(response => response.url().endsWith("/api/chat"));
   await page.getByLabel("Your question").fill(question);
   await page.getByRole("button", { name: "Send" }).click();
-  expect((await sent).status()).toBe(200);
+  const response = await sent;
+  expect(response.status()).toBe(200);
+  return conversationResponse.parse(await response.json());
 }
 
 async function withWorkspace(browser: Browser, exercise: (parent: Page, staff: () => Promise<Page>, tourDate: string) => Promise<void>) {
@@ -41,14 +45,18 @@ async function withWorkspace(browser: Browser, exercise: (parent: Page, staff: (
 }
 
 test("grounded backup lunch, calendar and tuition answers cite evidence and clarify ambiguity", async ({ browser }) => {
-  await withWorkspace(browser, async parent => {
+  await withWorkspace(browser, async (parent, openStaff) => {
     await ask(parent, "My son forgot his lunch today. Can the school provide one, and how much does it cost?");
     await expect(parent.getByText(/backup lunch is available on open days for \$6\.50 per meal/i)).toBeVisible();
     await expect(parent.getByText(/Rice and Beans/)).toBeVisible();
-    const summaries = parent.getByText("Source details");
-    for (let index = 0; index < await summaries.count(); index++) await summaries.nth(index).click();
-    await expect(parent.getByText(/Little Oaks backup lunch plan · Version 3/)).toBeVisible();
-    await expect(parent.getByText(/Fixture daily menu · Version/)).toBeVisible();
+    await expect(parent.getByText("Source details")).toHaveCount(0);
+    const staff = await openStaff();
+    await expect(staff.getByRole("heading", { name: "Needs attention" })).toBeVisible();
+    const traces = traceResponse.array().parse(await (await staff.request.get("/api/traces")).json());
+    expect(traces[0]?.response.sources).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "Little Oaks backup lunch plan", version: 3 }),
+      expect.objectContaining({ title: "Fixture daily menu" }),
+    ]));
     await ask(parent, "Are you closed on Veterans Day in 2027?");
     await expect(parent.getByText("Little Oaks is closed on November 11, 2027 for Veterans Day.")).toBeVisible();
     await ask(parent, "How much is tuition?");
@@ -72,10 +80,11 @@ test("sensitive requests never promise clearance and staff approve, edit or reje
 
     const staff = await openStaff();
     await staff.getByText(/Illness review · Pending/).click();
+    await staff.getByLabel("Reviewed response").fill("Staff reviewed this request. Please follow the published illness policy and contact the center. This is not medical advice or attendance clearance.");
     await staff.getByRole("button", { name: "Approve safe edit" }).click();
     await expect(staff.getByText("Staff decision saved: edit.")).toBeVisible();
     await parent.getByRole("button", { name: "Refresh request status" }).click();
-    await expect(parent.getByText(/This is not medical advice or attendance clearance/)).toBeVisible();
+    await expect(parent.locator(".staff").getByText(/This is not medical advice or attendance clearance/)).toBeVisible();
 
     await ask(parent, "My child had a rash; may they return?");
     await staff.getByRole("button", { name: "Refresh reviews" }).click();
@@ -91,7 +100,13 @@ test("sensitive requests never promise clearance and staff approve, edit or reje
 
 test("a confirmed simulated tour is booked exactly once and stays durable", async ({ browser }) => {
   await withWorkspace(browser, async (parent, _staff, tourDate) => {
-    await ask(parent, `Is there a tour available on ${tourDate}?`);
+    const first = await ask(parent, `Is there a tour available on ${tourDate}?`);
+    const original = first.latestResponse;
+    if (original?.outcome !== "confirmation_required") throw new Error("Expected a tour offer");
+    await ask(parent, `How about ${tourDate}?`);
+    await expect(parent.getByText("A newer tour offer replaced this time.")).toBeVisible();
+    const stale = await parent.request.post(`/api/approvals/${original.pendingActionId}/decision`, { data: { decision: "confirm" } });
+    expect(stale.status()).toBe(404);
     await expect(parent.getByText("Waiting for your confirmation")).toBeVisible();
     await parent.getByRole("button", { name: "Confirm simulated tour" }).click();
     await expect(parent.getByText("Simulated tour booking")).toBeVisible();
@@ -115,10 +130,12 @@ test("cancelling a tour creates no booking", async ({ browser }) => {
 test("staff publish the sibling discount and verify a read-only replay before resolving", async ({ browser }) => {
   await withWorkspace(browser, async (parent, openStaff) => {
     await ask(parent, "Do you offer a sibling discount?");
-    await expect(parent.getByText("Waiting for staff review")).toBeVisible();
+    await expect(parent.getByRole("button", { name: "Ask staff" })).toBeVisible();
     const staff = await openStaff();
+    await staff.getByRole("button", { name: "Knowledge", exact: true }).click();
     await staff.getByRole("button", { name: "Publish fictional 10% policy" }).click();
     await expect(staff.getByText("Published the staff-approved fictional sibling discount.")).toBeVisible();
+    await staff.getByRole("button", { name: "Needs attention", exact: true }).click();
     await staff.getByRole("button", { name: "Refresh reviews" }).click();
     await staff.getByText(/Discounts not found · Pending/).click();
     await staff.getByRole("button", { name: "Run read-only replay" }).click();
@@ -128,6 +145,7 @@ test("staff publish the sibling discount and verify a read-only replay before re
     await staff.getByRole("button", { name: "Verify replay and resolve" }).click();
     expect((await resolved).status()).toBe(200);
     await staff.reload();
+    await staff.getByLabel("Show cases").selectOption("all");
     await expect(staff.getByText(/Discounts not found · Resolved/)).toBeVisible();
     await ask(parent, "Do you offer a sibling discount?");
     await expect(parent.getByText(/fictional 10% sibling discount/).last()).toBeVisible();

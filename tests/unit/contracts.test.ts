@@ -55,7 +55,7 @@ test("pending actions and completed bookings have distinct required fields", () 
   expect(agentResponse.safeParse({ ...reply, outcome: "staff_review_pending", pendingActionId: id }).success).toBe(true);
   expect(agentResponse.safeParse({ ...reply, outcome: "staff_review_pending", receipt }).success).toBe(false);
   expect(agentResponse.safeParse({ ...reply, outcome: "answered", sources: [] }).success).toBe(false);
-  expect(conversationResponse.safeParse({ conversationId: id, turns: [{ role: "parent", message: "Hours?" }], latestResponse: { ...reply, outcome: "answered" } }).success).toBe(true);
+  expect(conversationResponse.safeParse({ conversationId: id, turns: [{ role: "parent", exchangeId: id, message: "Hours?" }], latestResponse: { message: reply.message, outcome: "answered" } }).success).toBe(true);
 });
 
 test("publishing requires a version and valid effective dates", () => {

@@ -42,3 +42,5 @@ export function toolResult<T extends z.ZodType>(data: T) {
 }
 
 export const bookingReceipt = tourSlot.extend({ bookingId: opaqueId });
+
+export type TourSlot = z.infer<typeof tourSlot>;

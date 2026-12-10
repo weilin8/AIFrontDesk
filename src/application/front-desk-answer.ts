@@ -1,6 +1,7 @@
 import type { AgentAnswer } from "../contracts/api.ts";
 import type { ApprovalStart } from "../contracts/human-approval.ts";
 import type { ExecutionTrace } from "../contracts/operator.ts";
+import type { TourSlot } from "../contracts/tools.ts";
 import type { SourceRef } from "../contracts/sources.ts";
 import { regularHours } from "./hours-policy.ts";
 import { clockText } from "./hours-question.ts";
@@ -27,7 +28,7 @@ function resultTool(name: string, outcome: ExecutionTrace["tools"][number]["outc
 function failed(intent: string, reasonCode: string, sources: SourceRef[] = []): AgentAnswer {
   return {
     outcome: "failed", intent, risk: "routine", reasonCode, sources,
-    message: "I could not verify that from current published records. Staff can review the request.",
+    message: "I could not verify that from current published records. I’m sorry I couldn’t find an answer.",
   };
 }
 
@@ -157,19 +158,14 @@ async function hoursRoute({ context, reads, milliseconds }: RouteInput): Promise
   }, tools };
 }
 
-async function discountsRoute({ context, reads, id, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
+async function discountsRoute({ context, reads, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
   const startedAt = milliseconds();
   const policy = await reads.policySearch(context, { topic: "discounts", onDate: centerDate(context) });
   const tools = [resultTool("policySearch", policy.status, milliseconds() - startedAt)];
   if (policy.status !== "ok") {
-    const message = "I could not find a published sibling discount policy. Staff will review this knowledge gap.";
-    const result = pending(id, "discounts", "routine", `discounts_${policy.status}`, message, policy.sources);
-    result.approval.proposal = {
-      kind: "review",
-      message: "No published sibling discount policy is available yet. Please contact the center for current information.",
-      sources: policy.sources,
-    };
-    return { ...result, tools };
+    const response = failed("discounts", `discounts_${policy.status}`, policy.sources);
+    response.message = "I couldn’t find a published sibling discount policy.";
+    return { response, tools };
   }
   const body = policy.data[0]?.body;
   if (!body) return { response: failed("discounts", "discounts_invalid", policy.sources), tools };
@@ -179,30 +175,58 @@ async function discountsRoute({ context, reads, id, milliseconds }: RouteInput):
   }, tools };
 }
 
-async function tourRoute({ context, reads, intent, id, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
+function appointmentText(slot: TourSlot) {
+  const local = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: slot.timeZone }).format(new Date(slot.startsAt));
+  return `${local} (${slot.timeZone})`;
+}
+
+function preferredTourTime(question: string) {
+  const match = /\bat (\d{1,2}):(\d{2})(?:\s*([ap])\.?m\.?)?/i.exec(question);
+  if (!match) return undefined;
+  const [, hour, minute, period] = match;
+  const value = period ? Number(hour) % 12 + (period.toLowerCase() === "p" ? 12 : 0) : Number(hour);
+  return `${String(value).padStart(2, "0")}:${minute ?? ""}`;
+}
+
+function selectTour(slots: TourSlot[], time?: string) {
+  if (!time) return slots[0];
+  return slots.find(slot => new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: slot.timeZone,
+  }).format(new Date(slot.startsAt)) === time);
+}
+
+function tourMessage(slot: TourSlot, available: TourSlot[]) {
+  const others = available.filter(option => option.slotId !== slot.slotId).slice(0, 2).map(appointmentText);
+  const alternative = others.length ? ` Other options are ${others.join(" or ")}. Reply with a date and time to change your selection.` : "";
+  return `I can offer a simulated tour on ${appointmentText(slot)}. Confirm before I book it.${alternative}`;
+}
+
+async function tourRoute({ context, reads, intent, question, id, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
   const startedAt = milliseconds();
   const today = centerDate(context);
   const date = intent.onDate ?? today;
   const endOfSearch = new Date(Date.parse(today) + 30 * 86_400_000).toISOString().slice(0, 10);
   const slots = await reads.tourAvailability(context, { onDate: date, throughDate: intent.onDate ?? endOfSearch });
   const tools = [resultTool("tourAvailability", slots.status, milliseconds() - startedAt)];
-  const slot = slots.status === "ok" ? slots.data[0] : undefined;
-  if (!slot) return { response: unavailableTour(slots.status, slots.sources), tools };
-  const appointment = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: slot.timeZone }).format(new Date(slot.startsAt));
+  if (slots.status !== "ok") return { response: unavailableTour(slots.status, slots.sources), tools };
+  const time = preferredTourTime(question);
+  const slot = selectTour(slots.data, time);
+  if (!slot) return { response: unavailableTour("not_found", slots.sources, time), tools };
   return {
     response: {
       outcome: "confirmation_required", pendingActionId: id, intent: "tour", risk: "routine", reasonCode: "parent_confirmation_required",
-      message: `A simulated tour is available ${appointment} (${slot.timeZone}). Confirm before I book it.`, sources: slots.sources,
+      message: tourMessage(slot, slots.data), sources: slots.sources,
     },
     approval: { id, expiresAt: slot.startsAt, proposal: { kind: "tour", slotId: slot.slotId, sources: slots.sources } },
     tools,
   };
 }
 
-function unavailableTour(status: ExecutionTrace["tools"][number]["outcome"], sources: SourceRef[]): AgentAnswer {
+function unavailableTour(status: ExecutionTrace["tools"][number]["outcome"], sources: SourceRef[], time?: string): AgentAnswer {
   const response = failed("tour", `tour_${status}`, sources);
   if (status === "not_found") {
-    response.message = "I found no available simulated tours in that date range. You can try a different date.";
+    response.message = time ? "That time isn’t available for a simulated tour. Try another date or time."
+      : "I found no available simulated tours in that date range. You can try a different date.";
   }
   return response;
 }

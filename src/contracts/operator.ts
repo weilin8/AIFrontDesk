@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { agentOutcome, agentResponse } from "./api.ts";
+import { agentOutcome, agentResponse, conversationResponse } from "./api.ts";
 import { instant, opaqueId, sourceRef } from "./sources.ts";
 
-const reviewItem = z.strictObject({
+export const reviewItem = z.strictObject({
   id: opaqueId,
   traceId: opaqueId,
   reason: z.string().min(1).max(80),
   sources: z.array(sourceRef),
-  status: z.enum(["pending", "resolved", "dismissed"]),
+  status: z.enum(["pending", "resolved", "dismissed", "expired"]),
   createdAt: instant,
 });
 
@@ -32,6 +32,7 @@ export const reviewReplayResponse = z.strictObject({
 
 export const metricsResponse = z.strictObject({
   pendingReviews: z.int().nonnegative(),
+  openGaps: z.int().nonnegative(),
   events: z.array(z.strictObject({
     topic: z.string().min(1).max(80),
     outcome: agentOutcome,
@@ -54,6 +55,14 @@ export const traceResponse = z.strictObject({
     latencyMs: z.int().nonnegative(),
   })),
   guardrails: z.array(z.strictObject({ name: z.string().min(1), passed: z.boolean() })),
+});
+
+export const reviewDetail = z.strictObject({
+  item: reviewItem,
+  conversation: conversationResponse,
+  trace: traceResponse,
+  approval: z.strictObject({ id: opaqueId, draft: z.string(), allowedEdit: z.string() }).nullable(),
+  canReply: z.boolean(),
 });
 
 export type ExecutionTrace = z.infer<typeof traceResponse>;
