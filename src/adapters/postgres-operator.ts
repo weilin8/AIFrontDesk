@@ -3,6 +3,7 @@ import type { reviewListQuery } from "../contracts/api.ts";
 import { metricsResponse, reviewItem, reviewsResponse } from "../contracts/operator.ts";
 import { traceResponse, type ExecutionTrace } from "../contracts/operator.ts";
 import type { DemoSession } from "../domain/demo-session.ts";
+import { knowledgeDay } from "../application/knowledge-publication.ts";
 import type { Database } from "./demo-workspaces.ts";
 import { closeHandoff } from "./postgres-handoff.ts";
 
@@ -46,10 +47,21 @@ export async function queueItem(client: Database, session: DemoSession, id: stri
   return rows[0] ? reviewView(rows[0]) : null;
 }
 
-async function verifiedReplay(client: Database, scope: string[], replayTraceId: string) {
-  const replay = await client.query(`SELECT 1 FROM desk_replays
+async function verifiedReplay(client: Database, scope: string[], replayTraceId: string, discountDate: string | null) {
+  const replay = await client.query(`WITH discount AS (
+    SELECT policy_id, version, audience, effective_until FROM desk_policy_versions
+    WHERE (workspace_id, center_id, topic) = ($1, $2, 'discounts') AND effective_from <= $5::date
+    ORDER BY version DESC LIMIT 1
+  )
+  SELECT 1 FROM desk_replays
     WHERE (workspace_id, center_id, original_trace_id, replay_trace_id) = ($1, $2, $3, $4)
-      AND trace->'response'->>'outcome' = 'answered'`, [...scope, replayTraceId]);
+      AND trace->'response'->>'outcome' = 'answered'
+      AND ($5::date IS NULL OR EXISTS (
+        SELECT 1 FROM discount
+        WHERE audience IN ('all', 'parent') AND (effective_until IS NULL OR effective_until > $5::date)
+          AND (trace->'response'->'sources') @> jsonb_build_array(
+            jsonb_build_object('type', 'policy', 'recordId', policy_id, 'version', version))
+      ))`, [...scope, replayTraceId, discountDate]);
   return replay.rowCount === 1;
 }
 
@@ -81,7 +93,8 @@ export async function recordDisposition(
   if (item.status === status) return "saved";
   if (!couldDispose(item)) return "conflict";
   const replayRequired = status === "resolved" && needsReplay(item);
-  if (replayTraceId ? !await verifiedReplay(client, scope, replayTraceId) : replayRequired) return "conflict";
+  const discountDate = item.reason.startsWith("discounts_") ? knowledgeDay(now, session.timezone) : null;
+  if (replayTraceId ? !await verifiedReplay(client, scope, replayTraceId, discountDate) : replayRequired) return "conflict";
   await client.query(`INSERT INTO desk_review_dispositions (workspace_id, center_id, review_id, staff_id, status, replay_trace_id)
     VALUES ($1, $2, $3, $4, $5, $6)`, [...scope, session.actorId, status, replayTraceId ?? null]);
   if (item.has_handoff) await closeHandoff(client, session, id, now);
@@ -89,8 +102,8 @@ export async function recordDisposition(
 }
 
 export async function exchangeForReplay(client: Database, session: DemoSession, id: string) {
-  const { rows } = await client.query<{ question: string; conversationId: string; trace: unknown }>(`
-    SELECT question, conversation_id AS "conversationId", trace FROM desk_exchanges
+  const { rows } = await client.query<{ question: string; conversationId: string; actorId: string; trace: unknown }>(`
+    SELECT question, conversation_id AS "conversationId", trace, actor_id AS "actorId" FROM desk_exchanges
     WHERE (workspace_id, center_id, id) = ($1, $2, $3)`, [session.workspaceId, session.centerId, id]);
   const row = rows[0];
   return row ? { ...row, trace: traceResponse.parse(row.trace) } : null;

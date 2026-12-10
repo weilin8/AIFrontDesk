@@ -62,7 +62,7 @@ function displayDate(value: string, timeZone: string) {
 }
 
 function displayMoney(cents: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 }).format(cents / 100);
 }
 
 export async function illnessAnswer(context: RequestContext, reads: ReadTools, id: string, milliseconds: () => number) {
@@ -106,9 +106,10 @@ async function calendarRoute({ context, reads, intent, question, milliseconds }:
   const calendar = await reads.calendar(context, { onDate: date });
   const tools = [resultTool("calendar", calendar.status, milliseconds() - startedAt)];
   if (calendar.status !== "ok") return { response: failed("calendar", `calendar_${calendar.status}`, calendar.sources), tools };
+  const hours = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: context.timezone });
   const message = calendar.data.status === "closed"
     ? `Little Oaks is closed on ${displayDate(date, context.timezone)} for ${calendar.data.reason}.`
-    : `Little Oaks is open on ${displayDate(date, context.timezone)}.`;
+    : `Little Oaks is open on ${displayDate(date, context.timezone)} from ${hours.format(new Date(calendar.data.opensAt))} to ${hours.format(new Date(calendar.data.closesAt))} Pacific time.`;
   return { response: { outcome: "answered", intent: "calendar", risk: "routine", reasonCode: "grounded_calendar", message, sources: calendar.sources }, tools };
 }
 
@@ -201,11 +202,26 @@ function tourMessage(slot: TourSlot, available: TourSlot[]) {
   return `I can offer a simulated tour on ${appointmentText(slot)}. Confirm before I book it.${alternative}`;
 }
 
+async function tourPolicy(context: RequestContext, reads: ReadTools, milliseconds: () => number): Promise<FrontDeskAnswer> {
+  const startedAt = milliseconds();
+  const policy = await reads.policySearch(context, { topic: "tours", onDate: centerDate(context) });
+  const tools = [resultTool("policySearch", policy.status, milliseconds() - startedAt)];
+  if (policy.status !== "ok") return { response: failed("tour", `tour_policy_${policy.status}`, policy.sources), tools };
+  const body = policy.data[0]?.body;
+  if (!body || body.length > 2000) return { response: failed("tour", "tour_policy_invalid", policy.sources), tools };
+  return { response: {
+    outcome: "answered", intent: "tour", risk: "routine", reasonCode: "published_tour_policy", message: body, sources: policy.sources,
+  }, tools };
+}
+
 async function tourRoute({ context, reads, intent, question, id, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
   const startedAt = milliseconds();
   const today = centerDate(context);
   const date = intent.onDate ?? today;
   const endOfSearch = new Date(Date.parse(today) + 30 * 86_400_000).toISOString().slice(0, 10);
+  if (!intent.onDate && /\b(?:tour policy|policy for tours|how (?:do|does) (?:simulated )?tours? work)\b/i.test(question)) {
+    return tourPolicy(context, reads, milliseconds);
+  }
   const slots = await reads.tourAvailability(context, { onDate: date, throughDate: intent.onDate ?? endOfSearch });
   const tools = [resultTool("tourAvailability", slots.status, milliseconds() - startedAt)];
   if (slots.status !== "ok") return { response: unavailableTour(slots.status, slots.sources), tools };

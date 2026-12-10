@@ -50,6 +50,8 @@ export async function completeTour(
   const connection = await pool.connect();
   try {
     await connection.query("BEGIN");
+    await connection.query(`SELECT 1 FROM desk_workspaces
+      WHERE (id, center_id) = ($1, $2) FOR SHARE`, [session.workspaceId, session.centerId]);
     const existing = await storedActionResult(connection, session, approvalId);
     if (existing) {
       await connection.query("COMMIT");
@@ -58,12 +60,12 @@ export async function completeTour(
     const { rows } = await connection.query<{ data: unknown }>(`
       SELECT data FROM desk_operational_evidence
       WHERE (workspace_id, center_id, kind, record_id, version) = ($1, $2, 'tour_slot', $3, $4)
-        AND effective_from = $5::date AND (effective_until IS NULL OR now() < effective_until)
+        AND effective_from = $5::date AND (effective_until IS NULL OR (now() AT TIME ZONE $6)::date < effective_until)
         AND fresh_until > now()
         AND version = (SELECT max(version) FROM desk_operational_evidence
           WHERE (workspace_id, center_id, kind, record_id) = ($1, $2, 'tour_slot', $3))
       ORDER BY version DESC LIMIT 1 FOR UPDATE`,
-    [session.workspaceId, session.centerId, approvedSource.recordId, approvedSource.version, approvedSource.effectiveFrom]);
+    [session.workspaceId, session.centerId, approvedSource.recordId, approvedSource.version, approvedSource.effectiveFrom, session.timezone]);
     const slot = bookingReceipt.omit({ bookingId: true }).safeParse(rows[0]?.data);
     if (!slot.success) {
       await connection.query("ROLLBACK");

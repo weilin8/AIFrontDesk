@@ -33,10 +33,12 @@ test("parent sees current hours and preserves original evidence after staff publ
     const staff = await staffContext.newPage();
     await signIn(staff, workspace.staff);
     await staff.getByRole("button", { name: "Knowledge", exact: true }).click();
+    await staff.getByRole("button", { name: "Regular weekday hours", exact: true }).click();
     await staff.getByLabel("Opens at").fill("08:00");
     await staff.getByLabel("Closes at").fill("17:00");
-    await staff.getByRole("button", { name: "Publish hours" }).click();
-    await expect(staff.getByText(/Published version 2/)).toBeVisible();
+    await staff.getByRole("button", { name: "Preview changes" }).click();
+    await staff.getByRole("button", { name: "Publish version 2" }).click();
+    await expect(staff.getByText("Published version 2.")).toBeVisible();
     await ask(page, "When do you open and close on weekdays?");
     await expect(page.getByText(/8:00 a.m. to 5:00 p.m./)).toBeVisible();
     await expect(page.getByText("Source details")).toHaveCount(0);
@@ -56,6 +58,7 @@ test("parent sees current hours and preserves original evidence after staff publ
     await staff.getByRole("button", { name: "Reset workspace", exact: true }).click();
     await staff.getByRole("button", { name: "Confirm reset" }).click();
     await staff.getByRole("button", { name: "Knowledge", exact: true }).click();
+    await staff.getByRole("button", { name: "Regular weekday hours", exact: true }).click();
     await expect(staff.getByText(/Published version 1/)).toBeVisible();
     expect((await page.request.get(`/api/conversations/${original.conversationId}`)).status()).toBe(404);
     await ask(other, "What are your weekday hours?");

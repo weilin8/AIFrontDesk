@@ -22,7 +22,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!original) return problem(404, "not_found");
     const id = randomUUID();
     const replay = await runFrontDesk({
-      id, conversationId: original.conversationId, question: original.question, session,
+      id, conversationId: original.conversationId, question: original.question,
+      session: { ...session, role: "parent", actorId: original.actorId },
       model: configuredModel(), reads: postgresReadTools(database.pool), checkpointer: new MemorySaver(),
       clock: deskClock(),
     });

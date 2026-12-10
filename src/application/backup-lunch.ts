@@ -2,6 +2,7 @@ import type { AgentAnswer } from "../contracts/api.ts";
 import type { ExecutionTrace } from "../contracts/operator.ts";
 import type { SourceRef } from "../contracts/sources.ts";
 import type { RequestContext } from "../domain/request-context.ts";
+import { backupLunchContent } from "./knowledge-publication.ts";
 import type { ReadTools } from "./read-tools.ts";
 
 type ReadOutcome = ExecutionTrace["tools"][number]["outcome"];
@@ -34,7 +35,7 @@ export async function backupLunchAnswer(
   record("policySearch", policy.status);
   if (policy.status !== "ok") return { response: pending(pendingActionId, `policy_${policy.status}`, policy.sources), tools };
   const policyBody = policy.data[0]?.body;
-  const published = /^Backup lunch is available on open days(?: for \$\d{1,4}\.\d{2} per meal)?\.$/.exec(policyBody ?? "")?.[0];
+  const published = policyBody && backupLunchContent.test(policyBody) ? policyBody : null;
   if (policy.data.length !== 1 || !published) {
     return { response: pending(pendingActionId, "policy_unrecognized", policy.sources), tools };
   }

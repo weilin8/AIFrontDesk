@@ -144,7 +144,7 @@ function CaseControls({ pending, gap, canDismiss, canReply, busy, openKnowledge,
   openKnowledge: () => void; runReplay: () => void; dispose: (status: "resolved" | "dismissed") => void;
 }) {
   return <div className="times">
-    {gap && <button className="secondary" onClick={openKnowledge}>Open Knowledge</button>}
+    {gap && <button className="secondary" onClick={openKnowledge}>Edit sibling discount policy</button>}
     {pending && gap && <button className="secondary" disabled={busy} onClick={runReplay}>Run read-only replay</button>}
     {canDismiss && canReply && !gap && <button className="secondary" disabled={busy} onClick={() => { dispose("resolved"); }}>Resolve</button>}
     {canDismiss && <button className="secondary" disabled={busy} onClick={() => { dispose("dismissed"); }}>Dismiss</button>}
@@ -155,6 +155,9 @@ function ReplayResult({ replay, pending, busy, resolve }: { replay: Replay; pend
   return <div>
     <p><strong>Before:</strong> {replay.original.message}</p>
     <p><strong>After:</strong> {replay.replay.message}</p>
+    {replay.replay.sources.map(source => <p key={source.recordId}>
+      {source.title} · Version {source.version} · Effective {source.effectiveFrom}
+    </p>)}
     {pending && replay.replay.outcome === "answered" && <button disabled={busy} onClick={resolve}>Verify replay and resolve</button>}
   </div>;
 }
