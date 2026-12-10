@@ -69,15 +69,15 @@ test("staff triages an unsupported question in the actual workspace inbox", asyn
   try {
     const workspace = await provisionWorkspace(pool);
     await signIn(page, workspace.parent);
-    await ask(page, "Do you offer a sibling discount?");
-    await expect(page.getByText(/I can answer questions about regular weekday hours/)).toBeVisible();
+    await ask(page, "What is the weather tomorrow?");
+    await expect(page.getByText(/I could not verify that from current published records/)).toBeVisible();
     const denied = await page.request.get("/api/reviews");
     expect(denied.status()).toBe(401);
 
     const staff = await staffContext.newPage();
     await signIn(staff, workspace.staff);
     await expect(staff.getByText("Pending reviews: 1")).toBeVisible();
-    await expect(staff.getByText("hours · Failed · 1")).toBeVisible();
+    await expect(staff.getByText("unsupported · Failed · 1")).toBeVisible();
     await staff.getByText("Unsupported · Pending").click();
     await staff.getByRole("button", { name: "Dismiss", exact: true }).click();
     await expect(staff.getByText("Unsupported · Dismissed")).toBeVisible();

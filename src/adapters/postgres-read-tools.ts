@@ -1,4 +1,4 @@
-import { createReadTools, type EvidenceRecord } from "../application/read-tools.ts";
+import { createReadTools, type EvidenceRecord, type ReadSelection } from "../application/read-tools.ts";
 import type { Database } from "./demo-workspaces.ts";
 
 const authorize = `WITH authorized AS (
@@ -38,13 +38,42 @@ const operational = `${authorize}
 
 const evidenceKind = { calendar: "calendar", tuition: "tuition", meals: "menu", tourAvailability: "tour_slot" } as const;
 
+const tourWindow = `${authorize}
+  SELECT evidence.* FROM authorized
+  LEFT JOIN LATERAL (
+    SELECT jsonb_build_object('type', 'tour_slot', 'recordId', record_id, ${sourceFields}) AS source,
+      data, false AS stale
+    FROM (
+      SELECT DISTINCT ON (record_id) record_id, lookup_key, version, title, effective_from, effective_until, fresh_until, data
+      FROM desk_operational_evidence
+      WHERE (workspace_id, center_id, kind) = ($1, $2, 'tour_slot')
+      ORDER BY record_id, version DESC
+    ) current_slot
+    WHERE lookup_key BETWEEN $5 AND $6
+      AND fresh_until > $7::timestamptz
+      AND (data->>'startsAt')::timestamptz > $7::timestamptz
+      AND effective_from <= $6::date
+      AND (effective_until IS NULL OR effective_until > $5::date)
+      AND NOT EXISTS (
+        SELECT 1 FROM desk_bookings WHERE (workspace_id, center_id, slot_id) = ($1, $2, current_slot.record_id)
+      )
+    ORDER BY (data->>'startsAt')::timestamptz, record_id
+    LIMIT 1
+  ) evidence ON true`;
+
 export function postgresReadTools(db: Database) {
   return createReadTools(async (context, selection) => {
     const { workspaceId, centerId, actorId, role } = context;
     const scope = [workspaceId, centerId, actorId, role, selection.key, selection.onDate];
-    const { rows } = selection.tool === "policySearch"
-      ? await db.query<EvidenceRecord>(policies, scope)
-      : await db.query<EvidenceRecord>(operational, [...scope, selection.observedAt, evidenceKind[selection.tool]]);
+    const { rows } = await selectEvidence(db, selection, scope);
     return rows.length ? rows.filter(row => row.source !== null) : null;
   });
+}
+
+function selectEvidence(db: Database, selection: ReadSelection, scope: string[]) {
+  if (selection.tool === "policySearch" || selection.tool === "handbook") return db.query<EvidenceRecord>(policies, scope);
+  if (selection.tool === "tourAvailability" && selection.throughDate) {
+    return db.query<EvidenceRecord>(tourWindow, [...scope.slice(0, 5), selection.throughDate, selection.observedAt]);
+  }
+  return db.query<EvidenceRecord>(operational, [...scope, selection.observedAt, evidenceKind[selection.tool]]);
 }

@@ -30,6 +30,13 @@ export type ApprovalStartOutcome = "pending" | ApprovalFailure;
 export type ApprovalDecisionOutcome = "approved" | "rejected" | "not_found" | ApprovalFailure;
 export type ValidateApproval = (context: RequestContext, proposal: ApprovalProposal) => Promise<Validation>;
 
+export function approvalFingerprint(context: RequestContext, start: ApprovalStart) {
+  return JSON.stringify([
+    context.workspaceId, context.centerId, context.conversationId, start.id,
+    context.actorId, new Date(start.expiresAt).toISOString(), start.proposal,
+  ]);
+}
+
 function sameStart(record: ApprovalRecord, start: ApprovalStart, requesterId: string) {
   return record.requesterId === requesterId && record.expiresAt === start.expiresAt &&
     JSON.stringify(record.proposal) === JSON.stringify(start.proposal);

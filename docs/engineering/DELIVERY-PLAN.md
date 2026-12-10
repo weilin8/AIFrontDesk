@@ -2,6 +2,12 @@
 
 Status: proposed. No duration implied; optimize for a small complete vertical slice.
 
+## Handbook Q&A local demo handoff
+
+The handbook-grounded chat, typed operational lookups, staff chapter publication, and existing parent and staff screens form the local demo slice. Run the application with the local development launcher and a synthetic PostgreSQL database, then choose the Parent profile to ask questions. The provider must be configured for live answers. The seeded operational records have bounded effective dates, so select a demo clock covered by the seed when reproducing a walkthrough.
+
+The production-workflow evaluation runner and its fixture-specific workspace setup are deferred to a later phase. The existing proposal-only runner does not satisfy Q-12 for the chat workflow. The local demo can be reviewed while that work remains open. Q-12 remains required for an agent-affecting merge or hosted release, including a passing evaluation on the exact commit. The earlier small live review found an incomplete packing answer, and full Q-12 results have not been recorded.
+
 | Phase | Work | Exit gate |
 |---|---|---|
 | 0 — Specification and harness | Review PRD/HLD, accept initial ADRs, define tool/API schemas and fixture dates; initialize pinned TS app, CI, lint, dependency boundaries, test/eval harness, branch protection; run actual LangGraph/Postgres restart smoke test | Governance passes, accepted ADRs, Q-02–Q-11 wired and negative fixtures demonstrate failure; Q-12 configured; deployment runtime validated |

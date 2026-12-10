@@ -16,6 +16,23 @@ async function prepare() {
 }
 
 await prepare();
+
+const routes = [
+  [/weather/, "unsupported"], [/sibling/, "discounts"], [/tuition/, "tuition"],
+  [/lunch/, "backup_lunch"], [/tour/, "tour"], [/veterans|closed/, "calendar"],
+] as const;
+
+function classify(input: string) {
+  return {
+    route: routes.find(([pattern]) => pattern.test(input))?.[1] ?? "hours",
+    program: ["infant", "toddler", "preschool"].find(candidate => input.includes(candidate)) ?? null,
+    onDate: input.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0] ?? null,
+    handbook: false,
+    handbookQuestion: null,
+    secondRoute: null,
+  };
+}
+
 createServer((request, response) => {
   if (request.url === "/ready") {
     response.writeHead(200).end();
@@ -25,15 +42,18 @@ createServer((request, response) => {
     response.writeHead(404).end();
     return;
   }
-  request.resume();
-  void setTimeout(50).then(() => {
+  let body = "";
+  request.setEncoding("utf8");
+  request.on("data", chunk => { body += String(chunk); });
+  request.on("end", () => { void setTimeout(50).then(() => {
+    const input = JSON.stringify((JSON.parse(body) as { input?: unknown }).input ?? "").toLowerCase();
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({
       id: "fixture_response", object: "response", status: "completed", model: "test-hours-model",
       output: [{ type: "message", role: "assistant", status: "completed", content: [
-        { type: "output_text", text: JSON.stringify({ route: "policy_search" }), annotations: [] },
+        { type: "output_text", text: JSON.stringify(classify(input)), annotations: [] },
       ] }],
       usage: { input_tokens: 40, output_tokens: 8 },
     }));
-  });
+  }); });
 }).listen(4181, "127.0.0.1");

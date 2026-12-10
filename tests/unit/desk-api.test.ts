@@ -46,7 +46,7 @@ const payload = {
   effectiveFrom: record.effectiveFrom, effectiveUntil: record.effectiveUntil,
 };
 const params = (value = id) => ({ params: Promise.resolve({ id: value }) });
-const provider = { status: "completed", model: "fixture", output_parsed: { route: "policy_search" }, usage: { input_tokens: 10, output_tokens: 8 } };
+const provider = { status: "completed", model: "fixture", output_parsed: { route: "hours" }, usage: { input_tokens: 10, output_tokens: 8 } };
 
 function request(data?: unknown, authenticated = true, protocol = "http") {
   return new NextRequest(`${protocol}://desk.local/`, {
@@ -54,6 +54,19 @@ function request(data?: unknown, authenticated = true, protocol = "http") {
     body: data === undefined ? null : JSON.stringify(data),
     headers: { ...(authenticated && { cookie: `desk_session=${id}` }), "content-type": "application/json" },
   });
+}
+
+function policyEvidence(result: boolean) {
+  if (!result) return [];
+  const { body, ...source } = record;
+  return [{ source: { type: "policy", ...source }, data: body, stale: false }];
+}
+
+function resultRows(statement: string, result: boolean) {
+  if (statement.startsWith("WITH authorized") && statement.includes("desk_policy_versions")) return { rows: policyEvidence(result) };
+  if (statement.includes("AS reset")) return { rows: [{ reset: result }] };
+  if (statement.includes("desk_policy_versions")) return { rows: result ? [record] : [] };
+  return undefined;
 }
 
 function queries(role: string, { workspace = true, found = true, result = true, allowed = true } = {}) {
@@ -70,8 +83,8 @@ function queries(role: string, { workspace = true, found = true, result = true, 
     if (statement.includes("count(*)")) return { rows: [{ allowed }] };
     if (statement.startsWith("INSERT INTO desk_exchanges")) exchange = { question: args[5], trace: args[6] };
     if (statement.includes("desk_exchanges")) return { rows: exchange ? [exchange] : [] };
-    if (statement.includes("AS reset")) return { rows: [{ reset: result }] };
-    if (statement.includes("desk_policy_versions")) return { rows: result ? [record] : [] };
+    const stored = resultRows(statement, result);
+    if (stored) return stored;
     return { rowCount: 1 };
   });
 }
@@ -179,7 +192,8 @@ test("operator metrics and review routes enforce staff scope and disposition rul
   expect(await (await reviews(request())).json()).toMatchObject({ items: [{ id, traceId: id, createdAt: stamp.toISOString() }], nextCursor: null });
   expect((await reviews(new NextRequest("http://desk.local/?status=wrong", { headers: { cookie: `desk_session=${id}` } }))).status).toBe(400);
   expect((await disposition(request({ status: "wrong" }), params())).status).toBe(400);
-  expect((await disposition(request({ status: "resolved", replayTraceId: otherId }), params())).status).toBe(409);
+  expect((await disposition(request({ status: "resolved" }), params())).status).toBe(409);
+  expect((await disposition(request({ status: "resolved", replayTraceId: otherId }), params())).status).toBe(200);
   const saved = await disposition(request({ status: "dismissed" }), params());
   expect(saved.status).toBe(200);
   expect(await saved.json()).toEqual({ status: "dismissed" });

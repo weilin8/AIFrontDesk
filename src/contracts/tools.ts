@@ -2,6 +2,7 @@ import { z } from "zod";
 import { dateOnly, instant, opaqueId, sourceRef } from "./sources.ts";
 
 export const readToolInput = {
+  handbook: z.strictObject({ onDate: dateOnly }),
   policySearch: z.strictObject({
     topic: z.enum(["hours", "closures", "tuition", "backup_lunch", "illness", "allergies", "pickup", "tours", "discounts"]),
     onDate: dateOnly,
@@ -9,7 +10,11 @@ export const readToolInput = {
   calendar: z.strictObject({ onDate: dateOnly }),
   tuition: z.strictObject({ program: z.enum(["infant", "toddler", "preschool"]), onDate: dateOnly }),
   meals: z.strictObject({ onDate: dateOnly }),
-  tourAvailability: z.strictObject({ onDate: dateOnly }),
+  tourAvailability: z.strictObject({ onDate: dateOnly, throughDate: dateOnly.optional() }).refine(({ onDate, throughDate }) => {
+    if (!throughDate) return true;
+    const days = (Date.parse(throughDate) - Date.parse(onDate)) / 86_400_000;
+    return days >= 0 && days <= 30;
+  }),
 };
 
 const tourSlot = z.strictObject({
@@ -18,6 +23,7 @@ const tourSlot = z.strictObject({
   timeZone: z.string().min(1),
 });
 export const readToolData = {
+  handbook: z.array(z.strictObject({ body: z.string().min(1) })).min(1).max(7),
   policySearch: z.array(z.strictObject({ body: z.string().min(1) })).min(1),
   calendar: z.discriminatedUnion("status", [
     z.strictObject({ status: z.literal("closed"), reason: z.string().min(1) }),

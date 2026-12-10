@@ -1,5 +1,5 @@
 import type pg from "pg";
-import type { ApprovalRecord, ApprovalStore, ApprovalTransaction } from "../application/human-approval.ts";
+import { approvalFingerprint, type ApprovalRecord, type ApprovalStore, type ApprovalTransaction } from "../application/human-approval.ts";
 import { approvalProposal } from "../contracts/human-approval.ts";
 import type { RequestContext } from "../domain/request-context.ts";
 
@@ -32,9 +32,9 @@ function approvalTransaction(connection: pg.PoolClient, context: RequestContext,
     async create({ expiresAt, proposal }) {
       const { rows } = await connection.query<ApprovalRow>(`
         INSERT INTO desk_approvals (workspace_id, center_id, conversation_id, id, requester_id, expires_at, proposal, fingerprint)
-        VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, encode(sha256(convert_to($8, 'UTF8')), 'hex'))
+        VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
         RETURNING requester_id, expires_at, proposal, fingerprint, false AS consumed`,
-        [...key, actorId, expiresAt, JSON.stringify(proposal), JSON.stringify([...key, actorId, expiresAt, proposal])]);
+        [...key, actorId, expiresAt, JSON.stringify(proposal), approvalFingerprint(context, { id, expiresAt, proposal })]);
       const row = rows[0];
       if (!row) throw new Error("Approval insert did not return its record");
       return toRecord(id, row);

@@ -18,7 +18,7 @@ export const promptVersion = "hours-intent-v1";
 export const graphVersion = "weekday-hours-v1";
 export const unsupportedQuestion = "Question outside the weekday hours demo";
 
-function clockText(time: string) {
+export function clockText(time: string) {
   const hour = Number(time.slice(0, 2));
   return `${String(hour % 12 || 12)}:${time.slice(3)} ${hour < 12 ? "a.m." : "p.m."}`;
 }
