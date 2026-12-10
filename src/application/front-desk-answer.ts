@@ -13,6 +13,7 @@ export interface FrontDeskAnswer {
   response: AgentAnswer;
   tools: ExecutionTrace["tools"];
   approval?: ApprovalStart;
+  tokenUsage?: ExecutionTrace["tokenUsage"];
 }
 
 function centerDate(context: RequestContext) {
@@ -99,7 +100,8 @@ async function backupLunchRoute({ context, reads, id, milliseconds }: RouteInput
 
 async function calendarRoute({ context, reads, intent, question, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
   const startedAt = milliseconds();
-  const date = intent.onDate ?? nextVeteransDay(context, question);
+  const date = intent.onDate ?? (/veterans\s+day/i.test(question) ? nextVeteransDay(context, question) : undefined);
+  if (!date) return { response: { outcome: "clarification_required", intent: "calendar", risk: "routine", reasonCode: "date_required", sources: [], message: "Which date do you mean? Please include the year." }, tools: [] };
   const calendar = await reads.calendar(context, { onDate: date });
   const tools = [resultTool("calendar", calendar.status, milliseconds() - startedAt)];
   if (calendar.status !== "ok") return { response: failed("calendar", `calendar_${calendar.status}`, calendar.sources), tools };
@@ -110,19 +112,37 @@ async function calendarRoute({ context, reads, intent, question, milliseconds }:
 }
 
 async function tuitionRoute({ context, reads, intent, question, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {
+  if (/\binfants?\b/i.test(question) && /\btoddlers?\b/i.test(question) && /\b(more|less|difference|compare)\b/i.test(question)) {
+    return compareTuition(context, reads, milliseconds, intent.onDate);
+  }
   const program = intent.program ?? programFromQuestion(question);
   if (!program) return { response: {
     outcome: "clarification_required", intent: "tuition", risk: "routine", reasonCode: "program_required", sources: [],
     message: "Which program do you mean: infant, toddler, or preschool?",
   }, tools: [] };
   const startedAt = milliseconds();
-  const tuition = await reads.tuition(context, { program, onDate: centerDate(context) });
+  const tuition = await reads.tuition(context, { program, onDate: intent.onDate ?? centerDate(context) });
   const tools = [resultTool("tuition", tuition.status, milliseconds() - startedAt)];
   if (tuition.status !== "ok") return { response: failed("tuition", `tuition_${tuition.status}`, tuition.sources), tools };
   return { response: {
     outcome: "answered", intent: "tuition", risk: "routine", reasonCode: "grounded_tuition", sources: tuition.sources,
     message: `Published ${program} tuition is ${displayMoney(tuition.data.amountInCents)} per month.`,
   }, tools };
+}
+
+async function compareTuition(context: RequestContext, reads: ReadTools, milliseconds: () => number, date?: string): Promise<FrontDeskAnswer> {
+  const started = milliseconds();
+  const onDate = date ?? centerDate(context);
+  const infant = await reads.tuition(context, { program: "infant", onDate });
+  const toddler = await reads.tuition(context, { program: "toddler", onDate });
+  const tools = [resultTool("tuition", infant.status, milliseconds() - started), resultTool("tuition", toddler.status, 0)];
+  const sources = [...infant.sources, ...toddler.sources];
+  if (infant.status !== "ok" || toddler.status !== "ok") return { response: failed("tuition", "tuition_comparison_unavailable", sources), tools };
+  const difference = infant.data.amountInCents - toddler.data.amountInCents;
+  const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Math.abs(difference) / 100);
+  const comparison = difference === 0 ? "the same as" : difference > 0 ? `${amount} more than` : `${amount} less than`;
+  return { response: { outcome: "answered", intent: "tuition", risk: "routine", reasonCode: "tuition_comparison", sources,
+    message: `Infant tuition is ${comparison} toddler tuition per month.` }, tools };
 }
 
 async function hoursRoute({ context, reads, milliseconds }: RouteInput): Promise<FrontDeskAnswer> {

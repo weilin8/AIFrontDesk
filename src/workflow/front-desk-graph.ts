@@ -9,6 +9,7 @@ import { assessParentSafety } from "../domain/safety/parent-request.ts";
 import { illnessAnswer, routineAnswer, type FrontDeskAnswer } from "../application/front-desk-answer.ts";
 import { frontDeskGraphVersion, frontDeskPromptVersion, type FrontDeskIntent, type FrontDeskModel } from "../application/front-desk-model.ts";
 import type { ReadTools } from "../application/read-tools.ts";
+import { questionDate } from "../application/question-date.ts";
 
 const State = Annotation.Root({
   intent: Annotation<FrontDeskIntent | null>(),
@@ -106,7 +107,55 @@ async function produceAnswer(deps: RunFrontDesk, safety: ReturnType<typeof asses
   if (fixed) return { context, produced: fixed };
   if (safety === "illness") return { context, produced: await illnessAnswer(context, reads, id, () => clock.milliseconds()) };
   if (!intent) return { context, produced: unavailableAnswer };
-  return { context, produced: await routineAnswer(context, reads, intent, question, id, () => clock.milliseconds()) };
+  const date = questionDate(question);
+  intent = { ...intent, onDate: date ?? undefined };
+  if (/\b(open|closed|closure|hours)\b/i.test(question) && date !== undefined) {
+    intent = { ...intent, route: "calendar", onDate: date ?? undefined };
+  }
+  if (intent.route === "unsupported") return { context, produced: await handbookResponse(deps, context) };
+  return { context, produced: await produceRoutine(deps, context, intent) };
+}
+
+async function produceRoutine(deps: RunFrontDesk, context: RequestContext, intent: FrontDeskIntent): Promise<FrontDeskAnswer> {
+  const { reads, question, id, clock } = deps;
+  let typed = await routineAnswer(context, reads, intent, question, id, () => clock.milliseconds());
+  if (intent.secondRoute && intent.secondRoute !== intent.route && !typed.approval) {
+    const second = await routineAnswer(context, reads, { ...intent, route: intent.secondRoute, secondRoute: undefined }, question, id, () => clock.milliseconds());
+    if (!second.approval) typed = combineAnswers(typed, second);
+  }
+  if (!intent.handbook || !["hours", "calendar", "tuition", "backup_lunch"].includes(intent.route)) return typed;
+  const handbook = await handbookResponse(deps, context, intent.handbookQuestion);
+  return combineAnswers(typed, handbook);
+}
+
+function combineAnswers(typed: FrontDeskAnswer, other: FrontDeskAnswer): FrontDeskAnswer {
+  const message = `${other.response.message} ${typed.response.message}`;
+  if (message.length > 2000) return unavailableAnswer;
+  return { ...typed, response: { ...typed.response, message, sources: [...other.response.sources, ...typed.response.sources] },
+    tools: [...other.tools, ...typed.tools], tokenUsage: other.tokenUsage };
+}
+
+async function handbookResponse(deps: RunFrontDesk, context: RequestContext, question = deps.question): Promise<FrontDeskAnswer> {
+  const started = deps.clock.milliseconds();
+  const onDate = new Intl.DateTimeFormat("sv-SE", { timeZone: context.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(context.clock.now());
+  const result = await deps.reads.handbook(context, { onDate });
+  const tools = [{ name: "handbook", outcome: result.status, latencyMs: deps.clock.milliseconds() - started }];
+  const failure: FrontDeskAnswer = { response: {
+    outcome: "failed", intent: "unsupported", risk: "routine", reasonCode: "unsupported", sources: [],
+    message: "I could not verify that from current published records. Staff can review the request.",
+  }, tools };
+  if (result.status !== "ok" || result.data.length !== 7 || !deps.model.answerHandbook) return failure;
+  try {
+    const evidence = result.data.map((chapter, index) => ({ id: result.sources[index]?.recordId ?? "", body: chapter.body }));
+    const answer = await deps.model.answerHandbook(question, evidence);
+    const sources = result.sources.filter(source => answer.citations.includes(source.recordId));
+    if (!answer.supported || !sources.length || answer.citations.some(id => !sources.some(source => source.recordId === id))) {
+      return { ...failure, tokenUsage: answer.tokenUsage };
+    }
+    return { response: { outcome: "answered", intent: "handbook", risk: "routine", reasonCode: "published_handbook", message: answer.answer, sources }, tools, tokenUsage: answer.tokenUsage };
+  } catch {
+    return failure;
+  }
 }
 
 export async function runFrontDesk(deps: RunFrontDesk) {
@@ -129,7 +178,7 @@ export async function runFrontDesk(deps: RunFrontDesk) {
         id, graphVersion: frontDeskGraphVersion, promptVersion: frontDeskPromptVersion,
         modelVersion: intent?.modelVersion ?? (safety === "routine" ? model.version : "not_invoked"),
         response: produced.response, latencyMs: clock.milliseconds() - start,
-        tokenUsage: intent?.tokenUsage ?? null, tools: produced.tools,
+        tokenUsage: totalTokens(intent?.tokenUsage ?? null, produced), tools: produced.tools,
         guardrails: [{ name: "server_owned_scope", passed: true }, { name: "hard_safety_boundary", passed: true }],
       } };
     },
@@ -138,6 +187,12 @@ export async function runFrontDesk(deps: RunFrontDesk) {
     configurable: { thread_id: `${session.workspaceId}:${session.centerId}:${conversationId}:${id}` }, durability: "sync",
   });
   return { trace: result.trace, question, approval: produced?.approval };
+}
+
+function totalTokens(classification: ExecutionTrace["tokenUsage"], answer: FrontDeskAnswer): ExecutionTrace["tokenUsage"] {
+  if (!answer.tools.some(tool => tool.name === "handbook")) return classification;
+  if (!classification || !answer.tokenUsage) return null;
+  return { input: classification.input + answer.tokenUsage.input, output: classification.output + answer.tokenUsage.output };
 }
 
 function checkpointValues(snapshot: { values: unknown }): StateUpdate {

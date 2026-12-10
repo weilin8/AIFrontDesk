@@ -2,6 +2,7 @@ import { z } from "zod";
 import { dateOnly, instant, opaqueId, sourceRef } from "./sources.ts";
 
 export const readToolInput = {
+  handbook: z.strictObject({ onDate: dateOnly }),
   policySearch: z.strictObject({
     topic: z.enum(["hours", "closures", "tuition", "backup_lunch", "illness", "allergies", "pickup", "tours", "discounts"]),
     onDate: dateOnly,
@@ -22,6 +23,7 @@ const tourSlot = z.strictObject({
   timeZone: z.string().min(1),
 });
 export const readToolData = {
+  handbook: z.array(z.strictObject({ body: z.string().min(1) })).min(1).max(7),
   policySearch: z.array(z.strictObject({ body: z.string().min(1) })).min(1),
   calendar: z.discriminatedUnion("status", [
     z.strictObject({ status: z.literal("closed"), reason: z.string().min(1) }),

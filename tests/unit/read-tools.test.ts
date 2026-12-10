@@ -33,6 +33,16 @@ test("the read tool contract applies to a deterministic fake", async () => {
   }), context);
 });
 
+test("handbook chapters remain distinct evidence instead of conflicting policies", async () => {
+  const first = evidence("policy", 1, "Packing guidance");
+  const second = evidence("policy", 1, "Meal guidance");
+  second.source = { ...(second.source as object), recordId: "3f637b52-e653-46c6-9764-6d26b01e40e0" };
+  const tools = createReadTools(() => Promise.resolve([first, second]));
+  expect(await tools.handbook(context, { onDate: "2027-11-10" })).toMatchObject({
+    status: "ok", data: [{ body: "Packing guidance" }, { body: "Meal guidance" }],
+  });
+});
+
 test("tools fail closed when scoped storage is inaccessible or supplies malformed records", async () => {
   const day = { onDate: "2027-11-10" };
   const denied = createReadTools(() => Promise.resolve(null));

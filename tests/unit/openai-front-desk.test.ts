@@ -32,7 +32,7 @@ function completed() {
   return {
     id: "fixture_response", object: "response", status: "completed", model: "fixture-model",
     output: [{ type: "message", role: "assistant", status: "completed", content: [
-      { type: "output_text", text: JSON.stringify({ route: "hours", program: null, onDate: null }), annotations: [] },
+      { type: "output_text", text: JSON.stringify({ route: "hours", program: null, onDate: null, handbook: false, handbookQuestion: null, secondRoute: null }), annotations: [] },
     ] }],
     usage: { input_tokens: 3, output_tokens: 1, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } },
   };

@@ -21,7 +21,7 @@ function pending(id: string, reason: string, sources: SourceRef[], confirmed = "
 }
 
 export async function backupLunchAnswer(
-  context: RequestContext, reads: ReadTools, pendingActionId: string, milliseconds: () => number,
+  context: RequestContext, reads: Pick<ReadTools, "policySearch" | "calendar" | "meals">, pendingActionId: string, milliseconds: () => number,
 ) {
   const onDate = centerDate(context);
   const tools: ExecutionTrace["tools"] = [];

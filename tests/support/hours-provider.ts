@@ -27,6 +27,9 @@ function classify(input: string) {
     route: routes.find(([pattern]) => pattern.test(input))?.[1] ?? "hours",
     program: ["infant", "toddler", "preschool"].find(candidate => input.includes(candidate)) ?? null,
     onDate: input.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0] ?? null,
+    handbook: false,
+    handbookQuestion: null,
+    secondRoute: null,
   };
 }
 

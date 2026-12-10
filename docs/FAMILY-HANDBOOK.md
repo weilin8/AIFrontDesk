@@ -1,41 +1,23 @@
 # Little Oaks Preschool Family Handbook
 
-- **Version:** 1
-- **Audience:** Little Oaks families
-- **Status:** Draft for staff review. Little Oaks Preschool and the policies in this handbook are fictional.
+**Version:** 1  
+**Audience:** Little Oaks families and staff  
+**Status:** Published fictional demo handbook.
 
-## First day and belongings
+Welcome to Little Oaks. We want children to feel safe, included, and supported as they learn through play and relationships. Families and teachers are partners in that work. This handbook explains routines and responsibilities and identifies information that has not been specified.
 
-Pack a labeled change of clothes, a labeled water bottle, and a bag for soiled clothing. Include socks and underwear if your child uses them. Ask your classroom team about diapers and wipes before the first day if your child needs them.
+## Handbook sections
 
-For rest time, send a small labeled blanket in a bag. Ask staff about classroom storage and laundering. Check with the classroom team before sending toys, comfort items, or food from home.
+1. [Learning, routines, and transitions](family-handbook/01-learning-and-routines.md)
+2. [Family partnership and communication](family-handbook/02-family-partnership.md)
+3. [Enrollment, attendance, arrival, and pickup](family-handbook/03-enrollment-and-attendance.md)
+4. [Meals, health, and medication](family-handbook/04-meals-and-health.md)
+5. [Safety and emergencies](family-handbook/05-safety.md)
+6. [Belongings, inclusion, and guidance](family-handbook/06-belongings-and-guidance.md)
+7. [Tuition, calendar, tours, and decisions](family-handbook/07-administration.md)
 
-## Arrival, pickup, and absences
+## Using this handbook
 
-Check the center calendar for the date you plan to attend. Contact center staff if your child will be absent, arrive late, or need early pickup.
+The handbook is organized by topic. Hours, rates, calendar dates, menus, and tour availability belong to the relevant published records; this handbook does not establish those values. If a question is not answered by an approved policy or current record, staff must clarify rather than invent an answer.
 
-Center staff handle pickup authorization and custody-related requests directly through the center's approved process. Arrange changes with staff before pickup. Keep names, custody documents, and other private details out of front desk chat.
-
-## Meals and backup lunch
-
-Little Oaks offers backup lunch on open days. Ask the front desk for the published backup-lunch price and the menu for your requested date. Menu items can vary from day to day.
-
-For food allergies or dietary accommodations, contact center staff directly. A menu listing does not establish that a meal is safe for a particular child.
-
-## Illness and return to care
-
-Little Oaks' fictional illness policy requires a 24-hour fever-free period. Contact center staff for questions about return to care or a policy exception. The front desk can share the general policy and direct families to staff for individual decisions. For an immediate emergency, call your local emergency number.
-
-## Tuition, closures, and tours
-
-Tuition is published by program. When asking about tuition, give the program and, if relevant, when you plan to start. For closures, give the date or holiday and year so the front desk can check the center calendar.
-
-Tour availability depends on the requested date. The front desk can show an available simulated appointment. A simulated booking requires your explicit confirmation.
-
-## Questions for staff
-
-Contact center staff for questions about enrollment documents, individual accommodations, pickup changes, and policy exceptions. The center publishes policy updates after staff review. Ask staff to confirm any policy you cannot find in the handbook or other published center records.
-
-## Reference
-
-The [City of Albuquerque family handbook](https://www.cabq.gov/family/documents/2019-division-of-child-and-family-development-family-handbook-final.pdf) informed the section structure. The policies above are written for the fictional Little Oaks demo.
+The demo does not collect real family or child information. Do not enter names, health records, custody documents, or contact details in the front desk chat. The chat cannot authorize pickup, decide whether a specific child may attend, or guarantee that food is safe for a child. For an immediate emergency, call your local emergency number.

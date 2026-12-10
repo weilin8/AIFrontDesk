@@ -71,7 +71,7 @@ export function postgresReadTools(db: Database) {
 }
 
 function selectEvidence(db: Database, selection: ReadSelection, scope: string[]) {
-  if (selection.tool === "policySearch") return db.query<EvidenceRecord>(policies, scope);
+  if (selection.tool === "policySearch" || selection.tool === "handbook") return db.query<EvidenceRecord>(policies, scope);
   if (selection.tool === "tourAvailability" && selection.throughDate) {
     return db.query<EvidenceRecord>(tourWindow, [...scope.slice(0, 5), selection.throughDate, selection.observedAt]);
   }

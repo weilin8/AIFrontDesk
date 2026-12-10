@@ -41,6 +41,35 @@ async function run(question: string, intent: Omit<FrontDeskIntent, "modelVersion
   return { ...result, classify };
 }
 
+test("handbook answers resolve citations against supplied chapters and reject fabricated IDs", async () => {
+  const chapters = Array.from({ length: 7 }, (_, index) => evidence("policy", `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`, `Chapter ${String(index + 1)}`));
+  const reads = createReadTools(() => Promise.resolve(chapters));
+  const { model } = fixture({ route: "unsupported" });
+  const answerHandbook = vi.fn().mockResolvedValue({ answer: "Bring a labeled blanket.", citations: ["00000000-0000-4000-8000-000000000001"], supported: true });
+  model.answerHandbook = answerHandbook;
+  const execute = () => runFrontDesk({ question: "What should I pack?", id, conversationId: id, session, model, reads, clock, checkpointer: new MemorySaver() });
+  expect((await execute()).trace.response).toMatchObject({ outcome: "answered", sources: [{ recordId: "00000000-0000-4000-8000-000000000001" }] });
+  answerHandbook.mockResolvedValue({ answer: "Invented", citations: [id], supported: true });
+  expect((await execute()).trace.response).toMatchObject({ outcome: "failed", sources: [] });
+});
+
+test("combines a handbook answer with typed lunch evidence and reports a missing menu", async () => {
+  const chapters = Array.from({ length: 7 }, (_, index) => evidence("policy", `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`, `Chapter ${String(index + 1)}`));
+  const { model } = fixture({ route: "backup_lunch", handbook: true });
+  model.answerHandbook = () => Promise.resolve({ answer: "Bring a labeled blanket.", citations: ["00000000-0000-4000-8000-000000000001"], supported: true });
+  const reads = createReadTools((_context, selection) => {
+    if (selection.tool === "handbook") return Promise.resolve(chapters);
+    if (selection.tool === "policySearch") return Promise.resolve([evidence("policy", id, "Backup lunch is available on open days.")]);
+    if (selection.tool === "calendar") return Promise.resolve([evidence("calendar", id, { status: "open", opensAt: "2027-11-10T15:30:00Z", closesAt: "2027-11-11T01:30:00Z" })]);
+    return Promise.resolve([]);
+  });
+  const result = await runFrontDesk({ question: "What should I pack and what is today's backup lunch?", id, conversationId: id, session, model, reads, clock, checkpointer: new MemorySaver() });
+  expect(result.trace.response).toMatchObject({ outcome: "staff_review_pending" });
+  expect(result.trace.response.message).toContain("Bring a labeled blanket.");
+  expect(result.trace.response.message).toContain("could not verify");
+  expect(result.trace.response.sources.some(source => source.recordId === "00000000-0000-4000-8000-000000000001")).toBe(true);
+});
+
 test("returns the exact Veterans Day closure and infant rate with source evidence", async () => {
   const calendar = await run("Are you closed on Veterans Day in 2027?", { route: "calendar" });
   expect(calendar.trace.response).toMatchObject({
@@ -49,6 +78,41 @@ test("returns the exact Veterans Day closure and infant rate with source evidenc
   });
   const tuition = await run("What is infant tuition?", { route: "tuition", program: "infant" });
   expect(tuition.trace.response).toMatchObject({ outcome: "answered", message: "Published infant tuition is $1,850 per month." });
+});
+
+test("compares infant and toddler tuition using both published rates", async () => {
+  const { model } = fixture({ route: "tuition", program: "infant" });
+  const reads = createReadTools((_context, selection) => Promise.resolve(selection.tool === "tuition"
+    ? [evidence("tuition", selection.key === "infant" ? id : "00000000-0000-4000-8000-000000000002", { amountInCents: selection.key === "infant" ? 185000 : 162500, currency: "USD", interval: "month" })] : []));
+  const result = await runFrontDesk({ question: "How much more is infant than toddler tuition?", id, conversationId: id, session, model, reads, clock, checkpointer: new MemorySaver() });
+  expect(result.trace.response.message).toContain("$225");
+  expect(result.trace.response.sources).toHaveLength(2);
+});
+
+test("uses a date-specific calendar instead of regular hours", async () => {
+  const result = await run("Are you open on December 24, 2026?", { route: "hours" });
+  expect(result.trace.response).toMatchObject({ intent: "calendar", message: "Little Oaks is closed on December 24, 2026 for Veterans Day." });
+});
+
+test("combines hours and tuition when both reads are requested", async () => {
+  const { model } = fixture({ route: "hours", secondRoute: "tuition", program: "infant" });
+  const reads = createReadTools((_context, selection) => Promise.resolve(selection.tool === "policySearch"
+    ? [evidence("policy", id, "07:30–17:30")]
+    : [evidence("tuition", id, { amountInCents: 185000, currency: "USD", interval: "month" })]));
+  const result = await runFrontDesk({ question: "What are weekday hours and infant tuition?", id, conversationId: id, session, model, reads, clock, checkpointer: new MemorySaver() });
+  expect(result.trace.response.message).toContain("7:30 a.m.");
+  expect(result.trace.response.message).toContain("$1,850");
+});
+
+test("passes the isolated handbook question and accounts for both model calls", async () => {
+  const chapters = Array.from({ length: 7 }, (_, index) => evidence("policy", `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`, "Chapter"));
+  const { model } = fixture({ route: "hours", handbook: true, handbookQuestion: "What should I pack?" });
+  const answer = vi.fn().mockResolvedValue({ answer: "Bring a blanket.", citations: ["00000000-0000-4000-8000-000000000001"], supported: true, tokenUsage: { input: 100, output: 20 } });
+  model.answerHandbook = answer;
+  const reads = createReadTools((_context, selection) => Promise.resolve(selection.tool === "handbook" ? chapters : [evidence("policy", id, "07:30–17:30")]));
+  const result = await runFrontDesk({ question: "What should I pack and what are your hours?", id, conversationId: id, session, model, reads, clock, checkpointer: new MemorySaver() });
+  expect(answer.mock.calls[0]?.[0]).toBe("What should I pack?");
+  expect(result.trace.tokenUsage).toEqual({ input: 103, output: 21 });
 });
 
 test("clarifies an ambiguous tuition request and uses conversation context on the next turn", async () => {

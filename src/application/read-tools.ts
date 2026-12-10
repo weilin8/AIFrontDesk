@@ -28,6 +28,7 @@ function collect(tool: ToolName, records: EvidenceRecord[]) {
   if (!active) return { status: "stale", sources };
   const activeSources = current.map(record => record.source);
   const data = current.map(record => record.data);
+  if (tool === "handbook") return { status: "ok", sources: activeSources, data: data.map(body => ({ body })) };
   if (tool === "tourAvailability") return { status: "ok", sources: activeSources, data };
   if (tool === "policySearch") {
     if (new Set(data).size > 1) return { status: "conflict", sources: activeSources };
@@ -59,6 +60,7 @@ function bindReadTool<Input extends { onDate: string; throughDate?: string }, Re
 
 export function createReadTools(read: ReadEvidence) {
   return {
+    handbook: bindReadTool(read, "handbook", readToolInput.handbook, toolResult(readToolData.handbook), () => "handbook"),
     policySearch: bindReadTool(read, "policySearch", readToolInput.policySearch, toolResult(readToolData.policySearch), args => args.topic),
     calendar: bindReadTool(read, "calendar", readToolInput.calendar, toolResult(readToolData.calendar), args => args.onDate),
     tuition: bindReadTool(read, "tuition", readToolInput.tuition, toolResult(readToolData.tuition), args => args.program),
