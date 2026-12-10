@@ -23,7 +23,7 @@ async function fetchDetail(id: string) {
   return reviewDetail.parse(await response.json());
 }
 
-function useInbox() {
+function useInbox(firstReview: string | null) {
   const [page, setPage] = useState<ReviewPage | null>(null);
   const [filter, setFilter] = useState<Filter>("pending");
   const [selected, setSelected] = useState<ReviewDetail | null>(null);
@@ -69,7 +69,13 @@ function useInbox() {
     else setPage({ ...next, items: [detail.item, ...next.items] });
   }
 
-  useEffect(() => { void load("pending"); }, []);
+  useEffect(() => {
+    if (!firstReview) {
+      void load("pending");
+      return;
+    }
+    void refreshSelected(firstReview).catch(() => { setError("The linked case could not be opened."); }).finally(() => { setBusy(false); });
+  }, [firstReview]);
   return { page, filter, selected, busy, error, load, open, refreshSelected };
 }
 
@@ -81,8 +87,8 @@ function receivedAge(createdAt: string) {
   return `${String(Math.floor(minutes / 1440))} days ago`;
 }
 
-export function ReviewInbox({ openKnowledge }: { openKnowledge: () => void }) {
-  const { page, filter, selected, busy, error, load, open, refreshSelected } = useInbox();
+export function ReviewInbox({ openKnowledge, firstReview }: { openKnowledge: () => void; firstReview: string | null }) {
+  const { page, filter, selected, busy, error, load, open, refreshSelected } = useInbox(firstReview);
   const [activity, setActivity] = useState(0);
 
   async function changed(id: string) {

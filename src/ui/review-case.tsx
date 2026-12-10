@@ -4,6 +4,8 @@ import { useState, type SubmitEvent } from "react";
 import { staffReplies } from "../contracts/handoff.ts";
 import { type reviewDetail, reviewReplayResponse } from "../contracts/operator.ts";
 import { ChatHistory } from "./chat-history.tsx";
+import { RatingAttribution } from "./response-rating.tsx";
+import { TraceDetails } from "./trace-details.tsx";
 
 export type ReviewDetail = ReturnType<typeof reviewDetail.parse>;
 type Replay = ReturnType<typeof reviewReplayResponse.parse>;
@@ -94,21 +96,6 @@ function useCaseActions(id: string, changed: (id: string) => Promise<void>) {
   return { busy, error, notice, replay, runReplay, mutate };
 }
 
-function Evidence({ trace }: { trace: ReviewDetail["trace"] }) {
-  return <details>
-    <summary>Evidence and execution</summary>
-    <p>{trace.response.outcome} · {trace.response.reasonCode}</p>
-    <p>{trace.response.message}</p>
-    {trace.response.sources.length === 0 && <p>No sources were recorded.</p>}
-    {trace.response.sources.map((source, index) => <p key={index}>
-      {source.title} · Version {source.version} · Effective {source.effectiveFrom}
-    </p>)}
-    <p>Model {trace.modelVersion} · Prompt {trace.promptVersion} · Graph {trace.graphVersion} · {trace.latencyMs} ms</p>
-    {trace.tools.map((tool, index) => <p key={index}>{tool.name} · {tool.outcome} · {tool.latencyMs} ms</p>)}
-    {trace.guardrails.map(guard => <p key={guard.name}>{guard.name} · {guard.passed ? "passed" : "failed"}</p>)}
-  </details>;
-}
-
 export function ReviewCase({ detail, changed, openKnowledge }: {
   detail: ReviewDetail;
   changed: (id: string) => Promise<void>;
@@ -127,26 +114,27 @@ export function ReviewCase({ detail, changed, openKnowledge }: {
 
   return <>
     <ChatHistory turns={conversation.turns} focus={item.id} />
-    <Evidence trace={trace} />
+    <TraceDetails trace={trace} />
+    {item.feedback && <RatingAttribution rating={item.feedback} />}
     {approval && <ApprovalForm approval={approval} disabled={busy} decide={(decision, message) => {
       mutate(`/api/approvals/${approval.id}/decision`, { decision, message }, `Staff decision saved: ${decision}.`);
     }} />}
     {canReply && <ReplyForm disabled={busy} reply={reply => { mutate(`${base}/reply`, { reply }, "Staff reply sent."); }} />}
-    <CaseControls {...{ pending, gap, canDismiss, canReply, busy, openKnowledge, runReplay, dispose }} />
+    <CaseControls {...{ pending, gap, canDismiss, canResolve: canReply || item.reason === "response_feedback", busy, openKnowledge, runReplay, dispose }} />
     {replay && <ReplayResult replay={replay} pending={pending} busy={busy} resolve={() => { dispose("resolved", replay.replayTraceId); }} />}
     {error && <p role="alert">{error}</p>}
     <p role="status">{notice}</p>
   </>;
 }
 
-function CaseControls({ pending, gap, canDismiss, canReply, busy, openKnowledge, runReplay, dispose }: {
-  pending: boolean; gap: boolean; canDismiss: boolean; canReply: boolean; busy: boolean;
+function CaseControls({ pending, gap, canDismiss, canResolve, busy, openKnowledge, runReplay, dispose }: {
+  pending: boolean; gap: boolean; canDismiss: boolean; canResolve: boolean; busy: boolean;
   openKnowledge: () => void; runReplay: () => void; dispose: (status: "resolved" | "dismissed") => void;
 }) {
   return <div className="times">
     {gap && <button className="secondary" onClick={openKnowledge}>Edit sibling discount policy</button>}
     {pending && gap && <button className="secondary" disabled={busy} onClick={runReplay}>Run read-only replay</button>}
-    {canDismiss && canReply && !gap && <button className="secondary" disabled={busy} onClick={() => { dispose("resolved"); }}>Resolve</button>}
+    {canDismiss && canResolve && !gap && <button className="secondary" disabled={busy} onClick={() => { dispose("resolved"); }}>Resolve</button>}
     {canDismiss && <button className="secondary" disabled={busy} onClick={() => { dispose("dismissed"); }}>Dismiss</button>}
   </div>;
 }

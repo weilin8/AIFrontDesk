@@ -58,3 +58,25 @@ select, textarea { font: inherit; color: inherit; min-height: 2.75rem; max-width
 .knowledge-editor { border-top: 1px solid #d3dbce; margin-top: 1rem; }
 .knowledge-preview { background: #edf3ea; padding: .85rem; border-radius: .5rem; margin-top: .75rem; }
 .knowledge-preview h4 { margin: 0; }
+
+.conversation-preview {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.reply-inspection {
+  border-top: 1px solid #d3dbce;
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.reply-inspection details, .rating-attribution {
+  margin-block: 0.75rem;
+}
+
+.reply-inspection textarea {
+  display: block;
+  width: 100%;
+}

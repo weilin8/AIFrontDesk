@@ -32,7 +32,7 @@ test("operator scope, pagination, concurrent disposition, metrics, immutable tra
   await withTestSchema(async (_, schema) => {
     const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL, options: `-c search_path=${schema}` });
     try {
-      for (const file of ["phase-1.sql", "phase-2-read-tools.sql", "phase-2-approvals.sql", "phase-2-operator.sql", "phase-3.sql", "phase-4.sql"]) {
+      for (const file of ["phase-1.sql", "phase-2-read-tools.sql", "phase-2-approvals.sql", "phase-2-operator.sql", "phase-3.sql", "phase-4.sql", "phase-6.sql"]) {
         await pool.query(await readFile(new URL(`../../db/${file}`, import.meta.url), "utf8"));
       }
       const { parent, staff, neighbor } = await demoSessions(pool);
