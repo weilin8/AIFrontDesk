@@ -16,6 +16,12 @@ async function post(path: string, body: unknown) {
   return response;
 }
 
+const replyLabels: Record<keyof typeof staffReplies, string> = {
+  follow_up: "Office follow-up",
+  policy_gap: "No published policy",
+  admissions: "Admissions and tours",
+};
+
 function ReplyForm({ reply, disabled }: { reply: (value: string) => void; disabled: boolean }) {
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -23,13 +29,16 @@ function ReplyForm({ reply, disabled }: { reply: (value: string) => void; disabl
     if (typeof value === "string") reply(value);
   }
 
-  return <form onSubmit={submit}>
-    <label>Staff reply
-      <select name="reply" className="reply-options">
-        {Object.entries(staffReplies).map(([key, message]) => <option key={key} value={key}>{message}</option>)}
+  const [choice, setChoice] = useState<keyof typeof staffReplies>("follow_up");
+
+  return <form className="staff-reply" onSubmit={submit}>
+    <label>Reply in this conversation
+      <select name="reply" className="reply-options" value={choice} onChange={event => { setChoice(event.target.value as keyof typeof staffReplies); }}>
+        {Object.entries(replyLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
     </label>
-    <button disabled={disabled}>Send staff reply</button>
+    <p className="exchange-preview">{staffReplies[choice]}</p>
+    <div className="reply-actions"><span className="muted">Visible to the parent</span><button disabled={disabled}>Send staff reply</button></div>
   </form>;
 }
 
@@ -113,8 +122,7 @@ export function ReviewCase({ detail, changed, openKnowledge }: {
   }
 
   return <>
-    <ChatHistory turns={conversation.turns} focus={item.id} />
-    <TraceDetails trace={trace} />
+    <CaseContext detail={detail} />
     {item.feedback && <RatingAttribution rating={item.feedback} />}
     {approval && <ApprovalForm approval={approval} disabled={busy} decide={(decision, message) => {
       mutate(`/api/approvals/${approval.id}/decision`, { decision, message }, `Staff decision saved: ${decision}.`);
@@ -122,6 +130,11 @@ export function ReviewCase({ detail, changed, openKnowledge }: {
     {canReply && <ReplyForm disabled={busy} reply={reply => { mutate(`${base}/reply`, { reply }, "Staff reply sent."); }} />}
     <CaseControls {...{ pending, gap, canDismiss, canResolve: canReply || item.reason === "response_feedback", busy, openKnowledge, runReplay, dispose }} />
     {replay && <ReplayResult replay={replay} pending={pending} busy={busy} resolve={() => { dispose("resolved", replay.replayTraceId); }} />}
+    <details>
+      <summary>Read conversation</summary>
+      <ChatHistory turns={conversation.turns} focus={item.id} />
+    </details>
+    <TraceDetails trace={trace} />
     {error && <p role="alert">{error}</p>}
     <p role="status">{notice}</p>
   </>;
@@ -148,4 +161,15 @@ function ReplayResult({ replay, pending, busy, resolve }: { replay: Replay; pend
     </p>)}
     {pending && replay.replay.outcome === "answered" && <button disabled={busy} onClick={resolve}>Verify replay and resolve</button>}
   </div>;
+}
+
+function CaseContext({ detail }: { detail: ReviewDetail }) {
+  const { item, conversation, trace } = detail;
+  const question = conversation.turns.find(turn => turn.role === "parent" && turn.exchangeId === item.id);
+  return <>
+    <div className="detail-heading"><span className="badge">{item.reason === "parent_handoff" ? "Family request" : "Response review"}</span>
+      <h2>{question?.role === "parent" ? question.message : "Review this response"}</h2>
+    </div>
+    <div className="exchange-preview"><strong>Assistant reply</strong><p>{trace.response.message}</p></div>
+  </>;
 }

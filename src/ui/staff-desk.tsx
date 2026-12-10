@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ConversationLog } from "./conversation-log.tsx";
+import { Responses } from "./responses.tsx";
+import { StaffPresence } from "./office-presence.tsx";
 import { ReviewInbox } from "./review-inbox.tsx";
 import { KnowledgeCatalog } from "./knowledge-catalog.tsx";
 
@@ -12,7 +13,7 @@ export function StaffDesk() {
   const [notice, setNotice] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [view, setView] = useState<"Needs attention" | "Knowledge" | "Conversation log">("Needs attention");
+  const [view, setView] = useState<"Needs attention" | "Knowledge" | "Responses">("Needs attention");
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
   async function reset() {
     setResetting(true);
@@ -32,19 +33,29 @@ export function StaffDesk() {
   }
 
   return <>
-    <nav className="session-bar" aria-label="Staff pages">
-      {(["Needs attention", "Knowledge", "Conversation log"] as const).map(page =>
-        <button className="secondary" aria-current={view === page ? "page" : undefined} key={page}
-          onClick={() => { setKnowledgeRecord(null); setView(page); }}>{page}</button>)}
-    </nav>
-    <div hidden={view !== "Needs attention"}><ReviewInbox key={`${String(workspaceRevision)}:${String(inboxRevision)}:${targetReview ?? ""}`} firstReview={targetReview}
-      openKnowledge={() => { setKnowledgeRecord("discounts"); setView("Knowledge"); }} /></div>
-    {view === "Knowledge" && <KnowledgeCatalog key={`${String(workspaceRevision)}:${knowledgeRecord ?? ""}`}
-      firstRecord={knowledgeRecord} returnToReview={() => { setKnowledgeRecord(null); setView("Needs attention"); }} />}
-    {view === "Conversation log" && <ConversationLog key={workspaceRevision}
-      ratingSaved={() => { setTargetReview(null); setInboxRevision(value => value + 1); }}
-      openReview={id => { setTargetReview(id); setView("Needs attention"); }} />}
-    <section className="card">
+    <div className="staff-shell">
+      <aside className="staff-rail">
+        <nav aria-label="Staff pages">
+          {(["Needs attention", "Knowledge", "Responses"] as const).map(page =>
+            <button className="secondary" aria-current={view === page ? "page" : undefined} key={page}
+              onClick={() => { setKnowledgeRecord(null); setView(page); }}>{page}</button>)}
+        </nav>
+        <StaffPresence />
+      </aside>
+      <div className="staff-content">
+        <div hidden={view !== "Needs attention"}>
+          <ReviewInbox key={`${String(workspaceRevision)}:${String(inboxRevision)}:${targetReview ?? ""}`} firstReview={targetReview}
+            openKnowledge={() => { setKnowledgeRecord("discounts"); setView("Knowledge"); }} />
+        </div>
+        {view === "Knowledge" && <KnowledgeCatalog key={`${String(workspaceRevision)}:${knowledgeRecord ?? ""}`}
+          firstRecord={knowledgeRecord} returnToReview={() => { setKnowledgeRecord(null); setView("Needs attention"); }} />}
+        {view === "Responses" && <Responses key={workspaceRevision}
+          ratingSaved={() => { setTargetReview(null); setInboxRevision(value => value + 1); }}
+          openReview={id => { setTargetReview(id); setView("Needs attention"); }} />}
+      </div>
+    </div>
+    <details className="workspace-tools">
+      <summary>Demo workspace settings</summary>
       <h2>Reset demo workspace</h2>
       <p className="muted">Clear this workspace’s conversations, reviews, traces and policy changes.</p>
       {confirmReset ? <div className="times">
@@ -52,6 +63,6 @@ export function StaffDesk() {
         <button className="secondary" disabled={resetting} onClick={() => { setConfirmReset(false); }}>Cancel</button>
       </div> : <button className="secondary" onClick={() => { setConfirmReset(true); }}>Reset workspace</button>}
       <p role="status">{notice}</p>
-    </section>
+    </details>
   </>;
 }

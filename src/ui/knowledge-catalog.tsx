@@ -96,13 +96,14 @@ function useKnowledge(firstRecord: string | null) {
   return { catalog, detail, detailError, error, loading, notice, open, published, revision, selected };
 }
 
-function CatalogList({ catalog, loading, error, open }: Pick<ReturnType<typeof useKnowledge>, "catalog" | "loading" | "error" | "open">) {
-  const [group, setGroup] = useState<string>("policy");
+function CatalogList({ catalog, loading, error, open, selected }: Pick<ReturnType<typeof useKnowledge>, "catalog" | "loading" | "error" | "open" | "selected">) {
+  const [group, setGroup] = useState("");
   const [search, setSearch] = useState("");
-  const matching = catalog.filter(item => category(item) === group && `${item.title} ${item.topic}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const matching = catalog.filter(item => (!group || category(item) === group) && `${item.title} ${item.topic}`.toLowerCase().includes(search.trim().toLowerCase()));
   return <>
     <div className="times">
       <label>Category <select value={group} onChange={event => { setGroup(event.target.value); }}>
+        <option value="">All records</option>
         {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
       <label>Find a record<input type="search" value={search} onChange={event => { setSearch(event.target.value); }} /></label>
@@ -111,7 +112,7 @@ function CatalogList({ catalog, loading, error, open }: Pick<ReturnType<typeof u
     {error && <p role="alert">{error}</p>}
     {!loading && !error && !matching.length && <p>No matching records.</p>}
     <ul className="knowledge-list">{matching.map(item => <li key={item.id}>
-      <button className="secondary" onClick={() => { open(item.id); }}>{item.title}
+      <button className="desk-row" aria-pressed={selected === item.id} onClick={() => { open(item.id); }}>{item.title}
         {item.kind !== "policy" && ` · ${item.topic}`}{item.latestVersion === 0 && " · Policy gap"}
       </button>
     </li>)}</ul>
@@ -121,7 +122,7 @@ function CatalogList({ catalog, loading, error, open }: Pick<ReturnType<typeof u
 function CatalogRecord({ detail, detailError, notice, open, published, revision, selected }: ReturnType<typeof useKnowledge>) {
   return <>
     <div className="times">
-      <button className="secondary" onClick={() => { open(null); }}>Browse catalog</button>
+      <button className="quiet" onClick={() => { open(null); }}>Browse catalog</button>
       <button className="secondary" onClick={() => { open(selected); }}>Reload record</button>
     </div>
     {detailError && <p role="alert">This record is unavailable.</p>}
@@ -138,10 +139,14 @@ function CatalogRecord({ detail, detailError, notice, open, published, revision,
 
 export function KnowledgeCatalog({ firstRecord, returnToReview }: { firstRecord: string | null; returnToReview: () => void }) {
   const knowledge = useKnowledge(firstRecord);
-  return <section className="card knowledge" aria-labelledby="knowledge">
-    <div className="session-bar"><h2 id="knowledge">Knowledge</h2>
-      {firstRecord && <button className="secondary" onClick={returnToReview}>Back to review case</button>}
+  return <section className="desk-split knowledge" data-selected={Boolean(knowledge.selected)} aria-labelledby="knowledge">
+    <div className="desk-list">
+      <h2 id="knowledge">Knowledge</h2>
+      <CatalogList {...knowledge} />
     </div>
-    {knowledge.selected ? <CatalogRecord {...knowledge} /> : <CatalogList {...knowledge} />}
+    <div className="desk-detail">
+      {firstRecord && <button className="quiet" onClick={returnToReview}>Back to review case</button>}
+      {knowledge.selected ? <CatalogRecord {...knowledge} /> : <div className="desk-empty">Choose a policy or handbook chapter.</div>}
+    </div>
   </section>;
 }

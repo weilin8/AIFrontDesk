@@ -40,6 +40,8 @@ interface ReviewRow {
   note: string | null;
   rated_at: Date | null;
   staff_id: string | null;
+  question?: string;
+  familyWaiting?: boolean;
 }
 
 const reviewColumns = 'id, reason, sources, status, created_at AS "createdAt", note, rated_at, staff_id';
@@ -47,7 +49,7 @@ const reviewColumns = 'id, reason, sources, status, created_at AS "createdAt", n
 function reviewView(row: ReviewRow) {
   const { id, reason, sources, status, createdAt, note, rated_at, staff_id } = row;
   const feedback = rated_at ? { rating: "needs_improvement", note, ratedAt: rated_at.toISOString(), staffId: staff_id } : undefined;
-  return reviewItem.parse({ id, traceId: id, reason, sources, status, createdAt: createdAt.toISOString(), feedback });
+  return reviewItem.parse({ id, traceId: id, reason, sources, status, createdAt: createdAt.toISOString(), feedback, question: row.question, familyWaiting: row.familyWaiting });
 }
 
 const pageSize = 20;
@@ -55,11 +57,25 @@ type TerminalStatus = "resolved" | "dismissed";
 
 export async function reviewQueue(client: Database, session: DemoSession, query: z.infer<typeof reviewListQuery>, now: Date) {
   const { rows } = await client.query<ReviewRow>(`
-    SELECT ${reviewColumns} FROM (${reviewScope}) scoped
-    WHERE ($4::text IS NULL OR status = $4)
-      AND ($5::uuid IS NULL OR sequence < (SELECT sequence FROM desk_exchanges
-        WHERE (workspace_id, center_id, id) = ($1, $2, $5)))
-    ORDER BY sequence DESC LIMIT $6`,
+    WITH queue AS (
+      SELECT ${reviewColumns}, e.question, waiting.active AS "familyWaiting",
+        CASE WHEN waiting.active THEN 0 ELSE 1 END AS priority,
+        CASE WHEN waiting.active THEN extract(epoch FROM h.requested_at)
+          ELSE -scoped.sequence END AS ordering, scoped.sequence
+      FROM (${reviewScope}) scoped
+      JOIN LATERAL (SELECT question FROM desk_exchanges WHERE (workspace_id, center_id, id) = ($1, $2, scoped.id)) e ON true
+      LEFT JOIN LATERAL (
+        SELECT requested_at, expires_at, closed_at, replied_at FROM desk_staff_handoffs
+        WHERE (workspace_id, center_id, exchange_id) = ($1, $2, scoped.id)
+      ) h ON true
+      CROSS JOIN LATERAL (
+        SELECT coalesce(status = 'pending' AND h.expires_at > $3 AND h.closed_at IS NULL AND h.replied_at IS NULL, false) AS active
+      ) waiting
+      WHERE ($4::text IS NULL OR status = $4)
+    )
+    SELECT * FROM queue
+    WHERE ($5::uuid IS NULL OR (priority, ordering, sequence) > (SELECT priority, ordering, sequence FROM queue WHERE id = $5))
+    ORDER BY priority, ordering, sequence LIMIT $6`,
   [session.workspaceId, session.centerId, now, query.status ?? null, query.cursor ?? null, pageSize + 1]);
   return reviewsResponse.parse({
     items: rows.slice(0, pageSize).map(reviewView),

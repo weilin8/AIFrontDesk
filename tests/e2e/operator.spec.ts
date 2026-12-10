@@ -43,6 +43,7 @@ test("staff see observed and seeded activity and dismiss a review", async ({ pag
     await route.fulfill({ json: { status } });
   });
   await page.goto("/");
+  await page.locator(".desk-activity > summary").click();
   await expect(page.getByText("Pending reviews: 1")).toBeVisible();
   await expect(page.getByRole("region", { name: "Observed activity" }).getByText(/hours · Answered · 4/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Demo seed activity" }).getByText(/hours · Answered · 2/)).toBeVisible();
@@ -50,7 +51,10 @@ test("staff see observed and seeded activity and dismiss a review", async ({ pag
   await page.getByText("Evidence and execution").click();
   await expect(page.getByText("Regular weekday hours · Version 2 · Effective 2027-01-01")).toBeVisible();
   await page.getByRole("button", { name: "Dismiss", exact: true }).click();
-  await expect(page.getByText("Missing policy · Dismissed")).toBeVisible();
+  await expect(page.getByText("Missing policy · Dismissed")).toBeAttached();
+  if (await page.getByRole("button", { name: "Back to cases" }).isVisible()) {
+    await page.getByRole("button", { name: "Back to cases" }).click();
+  }
   await expect(page.getByText("Pending reviews: 0")).toBeVisible();
   await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toHaveCount(0);
 });
