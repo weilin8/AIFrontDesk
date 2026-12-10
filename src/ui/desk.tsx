@@ -94,15 +94,19 @@ export function Desk({ profilePicker }: { profilePicker: boolean }) {
   }
 
   if (!checked) return <p role="status">Opening your workspace…</p>;
-  if (profilePicker && (choosing || !role)) return <ProfilePicker choose={choose} busy={busy} error={error} />;
-  if (!role) return <SignIn onSignedIn={setRole} />;
-  return <>
-    <nav className="session-bar" aria-label="Workspace">
-      <span>{role === "staff" ? "Staff workspace" : "Parent workspace"}</span>
+  if (choosing || !role) return <div className="welcome">
+    <header className="masthead"><p>Little Oaks Preschool</p><h1>AI Front Desk</h1></header>
+    {profilePicker ? <ProfilePicker choose={choose} busy={busy} error={error} /> : <SignIn onSignedIn={setRole} />}
+  </div>;
+  return <div className={role === "staff" ? "staff-workspace" : "parent-workspace"}>
+    <nav className="workspace-bar" aria-label="Workspace">
+      <div className="workspace-brand"><span className="brand-mark" aria-hidden="true">✿</span>
+        <div><strong>Little Oaks</strong><small>{role === "staff" ? "Staff desk" : "Preschool demo"}</small></div>
+      </div>
       {profilePicker
-        ? <button className="secondary" onClick={() => { setChoosing(true); }}>Switch profile</button>
-        : <button className="secondary" onClick={() => { void signOut(); }}>Sign out</button>}
+        ? <button className="quiet" onClick={() => { setChoosing(true); }}>Switch profile</button>
+        : <button className="quiet" onClick={() => { void signOut(); }}>Sign out</button>}
     </nav>
     {role === "staff" ? <StaffDesk /> : <Chat />}
-  </>;
+  </div>;
 }

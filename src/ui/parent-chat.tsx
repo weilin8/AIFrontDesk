@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { conversationResponse, type Conversation } from "../contracts/api.ts";
 import { ChatHistory } from "./chat-history.tsx";
+import { PresenceLabel, useParentPresence } from "./office-presence.tsx";
 
 function useSavedConversation() {
   const [conversation, setConversation] = useState<Conversation | null>(null);
@@ -101,9 +102,39 @@ function useChatActions(saved: ReturnType<typeof useSavedConversation>) {
   return { busy, error, send, decide, askStaff };
 }
 
+function usePendingUpdates(conversation: Conversation | null, setConversation: (value: Conversation) => void, enabled: boolean) {
+  const id = conversation?.conversationId;
+  const pending = conversation?.turns.some(turn => turn.role === "assistant" &&
+    (turn.handoff === "pending" || turn.response.outcome === "staff_review_pending"));
+  useEffect(() => {
+    if (!id || !pending || !enabled) return;
+    const controller = new AbortController();
+    async function refresh(conversationId: string) {
+      if (document.hidden) return;
+      try {
+        const response = await fetch(`/api/conversations/${conversationId}`, { signal: controller.signal });
+        if (response.ok) {
+          const next = conversationResponse.parse(await response.json());
+          if (!controller.signal.aborted) setConversation(next);
+        }
+      } catch {
+        return;
+      }
+    }
+    const onVisible = () => { void refresh(id); };
+    const timer = window.setInterval(onVisible, 4000);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [enabled, id, pending, setConversation]);
+}
+
 function canRefreshTurn(turn: Conversation["turns"][number]) {
   return turn.role === "assistant" && (
-    turn.handoff === "pending" || turn.handoff === "offered" ||
+    turn.handoff === "pending" ||
       turn.response.outcome === "staff_review_pending" || turn.response.outcome === "confirmation_required"
   );
 }
@@ -120,32 +151,65 @@ function composeStatus(restore: string, busy: boolean) {
   return busy ? "Waiting for a reply…" : "";
 }
 
+function ChatHeading({ availability }: { availability?: "online" | "away" }) {
+  return <>
+      <header className="chat-heading">
+        <h1>Little Oaks office</h1>
+        <p>AI assistant and school staff</p>
+      </header>
+      <div className="parent-presence" role="status" data-status={availability}>
+        <PresenceLabel status={availability} />
+        <span>{availability === "online" ? "You may hear back sooner." : availability === "away" ? "Replies may take longer until staff return." : ""}</span>
+      </div>
+  </>;
+}
+
+function useThreadScroll(turnCount: number) {
+  const thread = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
+  useEffect(() => {
+    if (thread.current && followLatest.current) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [turnCount]);
+  function trackScroll() {
+    const current = thread.current;
+    if (current) followLatest.current = current.scrollHeight - current.scrollTop - current.clientHeight < 64;
+  }
+  return { thread, trackScroll, followLatest };
+}
+
 export function Chat() {
   const saved = useSavedConversation();
   const { conversation, restore, retry } = saved;
   const { busy, error, send, decide, askStaff } = useChatActions(saved);
   const [message, setMessage] = useState("");
-  const canSend = restore === "ready" && !busy && Boolean(message.trim());
+  const availability = useParentPresence();
+  usePendingUpdates(conversation, saved.setConversation, !busy && restore === "ready");
+  const blocked = busy || restore !== "ready";
+  const canSend = !blocked && Boolean(message.trim());
   const turns = conversation?.turns ?? [];
   const canRefresh = turns.some(canRefreshTurn);
+  const { thread, trackScroll, followLatest } = useThreadScroll(turns.length);
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (canSend) void send(message, () => { setMessage(""); });
+    if (canSend) void send(message, () => { followLatest.current = true; setMessage(""); });
   }
 
-  return <section className="card parent-chat">
-    <h2>Chat with the front desk</h2>
-    <p className="muted">I’m the AI front desk for Little Oaks, a fictional preschool. Please leave personal information out of the chat.</p>
-    <ChatHistory turns={turns} controls={{ disabled: busy || restore !== "ready", decide, askStaff }} />
-    {canRefresh && restore === "ready" && <button className="secondary refresh-chat" disabled={busy} onClick={retry}>Refresh request status</button>}
-    {restore === "failed" && <RestoreError retry={retry} />}
+  return <section className="parent-chat">
+    <ChatHeading availability={availability} />
+    <div className="parent-thread" ref={thread} onScroll={trackScroll}>
+      <ChatHistory turns={turns} greeting="Hi! I’m the Little Oaks AI assistant. How can I help?"
+        controls={{ disabled: blocked, decide, askStaff, availability }} />
+      {canRefresh && restore === "ready" && <button className="secondary refresh-chat" disabled={busy} onClick={retry}>Refresh request status</button>}
+      {restore === "failed" && <RestoreError retry={retry} />}
+    </div>
     <form className="ask-form" onSubmit={submit}>
-      <label htmlFor="question">Your question</label>
-      <input id="question" value={message} onChange={e => { setMessage(e.target.value); }} placeholder="What are your weekday hours?" maxLength={2000} required />
+      <label className="visually-hidden" htmlFor="question">Your question</label>
+      <input id="question" value={message} onChange={e => { setMessage(e.target.value); }} placeholder="Message Little Oaks" maxLength={2000} required />
       <button disabled={!canSend}>{busy ? "Sending…" : "Send"}</button>
       <span role="status">{composeStatus(restore, busy)}</span>
     </form>
+    <p className="privacy-note">Please leave personal information out of this fictional demo.</p>
     <p role="alert" hidden={!error}>{error}</p>
   </section>;
 }

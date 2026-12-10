@@ -70,7 +70,7 @@ test("staff browse, edit and publish every operational record type and retain ha
     await updateHandbook(page);
     await updateOperational(page);
     await signIn(parent, workspace.parent);
-    await expect(parent.getByRole("heading", { name: "Chat with the front desk" })).toBeVisible();
+    await expect(parent.getByRole("heading", { name: "Little Oaks office" })).toBeVisible();
     expect((await parent.request.get("/api/knowledge")).status()).toBe(401);
     await parent.getByLabel("Your question").fill("How much is infant tuition on 2027-11-10?");
     await parent.getByRole("button", { name: "Send" }).click();

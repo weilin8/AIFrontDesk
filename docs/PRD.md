@@ -19,7 +19,7 @@ Non-goal: prove real-world product-market fit, clinical safety, production secur
 
 Parents and prospective parents use a mobile-first conversation with Little Oaks. The assistant introduces itself as the AI front desk, gives short natural answers, remembers the context needed for follow-ups, and keeps requests and receipts in the conversation. Staff replies are attributed to staff. Evidence is available in the staff workspace. Label the fictional center and simulated actions. Keep real names, health records, child information and contact details out of the demo.
 
-The staff workspace has **Needs attention**, **Knowledge**, and **Conversation log** pages. Staff can work through conversations needing action, make and publish versioned edits to policies and handbook chapters, and see how the assistant answered. Engineering reviewers can inspect evidence, outcomes, tool execution and eval results. Private model reasoning stays outside the product.
+The staff workspace has **Needs attention**, **Knowledge**, and **Responses** pages. Staff can work through conversations needing action, make and publish versioned edits to policies and handbook chapters, and see how the assistant answered. Engineering reviewers can inspect evidence, outcomes, tool execution and eval results. Private model reasoning stays outside the product.
 
 ## Functional requirements
 
@@ -28,18 +28,18 @@ The staff workspace has **Needs attention**, **Knowledge**, and **Conversation l
 | P-01 | P0 | Conversational chat with history, mobile layout and center identity | Disclose AI at entry, answer in plain language, carry context across clarification, and show accessible loading, retry, and staff reply states. |
 | P-02 | P0 | Grounded answers | Closure, hours and published tuition return exact values. Parent chat omits source controls and metadata. Staff can inspect the exact source title, version and effective date. Unknown years or programs trigger clarification or abstention. |
 | P-03 | P0 | Multi-source tool reasoning | Backup lunch combines policy, center-local date, opening status and menu; absent/stale/contradictory evidence yields partial answer or review, not a fabricated menu. |
-| P-04 | P0 | Clarification and handoff | Ask targeted clarification. Offer an in-chat staff request when a person can help and the desk is set to accept it. Acknowledge receipt after it is saved and show durable status and the staff reply in the same conversation. Give a direct contact option when appropriate and communicate unknown wait times honestly. |
+| P-04 | P0 | Clarification and handoff | Ask targeted clarification. Offer an in-chat staff request when a person can help and the desk is set to accept it. Acknowledge receipt after it is saved and show durable status and the staff reply in the same conversation. Show whether staff are online or away. When staff are away, parents can still leave a message if the desk accepts requests. Give a direct contact option when appropriate and communicate unknown wait times honestly. |
 | P-05 | P0 | Risk-sensitive response | Quote applicable fictional illness policy without medical diagnosis or individual attendance clearance; food allergy, pickup and child-specific requests follow restrictions; urgent safety cases receive immediate guidance. |
 | P-06 | P0 | Actionable tour workflow | Read slots, display exact date/time/timezone, pause for explicit parent confirmation, revalidate and create simulated booking exactly once; cancellation, stale slot and errors handled. |
 | P-07 | P0 | Staff human-in-the-loop | Policy exception creates pending review; staff can approve/edit a permitted response, or reject; resume original graph after process restart; no staff approval bypasses hard safety restrictions. |
 | O-01 | P0 | Knowledge management | Staff can browse and edit all seeded policies and handbook chapters, calendar, tuition, menus and tour slots using appropriate forms. Validate edits, keep prior policy and handbook versions readable, require explicit staff publication, and use the new version when it becomes effective. |
 | O-02 | P0 | Review inbox | Show conversations with parent handoffs, unanswered questions, sensitive cases, failures and negative feedback that need attention. Open the chat, see why it was queued, and act with the applicable reply, approval, resolution or dismissal controls. |
 | O-03 | P0 | Improvement loop | Unknown sibling discount is flagged; staff publishes new policy; read-only replay uses new version; original trace remains immutable; show before/after; mark resolved only after staff verifies. |
-| O-04 | P0 | Overview | Show real demo counts by topic and outcome, open work and gaps within Needs attention and Conversation log. Distinguish demo seed data from observed activity. Label assumptions for any time savings estimate. |
+| O-04 | P0 | Overview | Show real demo counts by topic and outcome, open work and gaps within Needs attention and Responses. Distinguish demo seed data from observed activity. Label assumptions for any time savings estimate. |
 | E-01 | P0 | Evidence and execution trace | Capture model/prompt/graph version, source IDs/versions, tools, outcomes, guardrail results, latency and available token usage; no hidden chain of thought. |
 | E-02 | P0 | Evaluation harness | Run offline deterministic workflow tests and live-model semantic eval suite; output actual measured results and reproducible fixtures. |
 | E-03 | P0 | Hosted delivery | Responsive URL, reproducible source, documented setup/reset, and explanation under one page or video under two minutes. |
-| O-07 | P0 | Conversation review and feedback | Staff can find every retained chat, see each reply, its outcome and available input/output tokens, and rate an assistant reply Good or Needs improvement. A Needs improvement rating requires actionable written feedback and creates or links an item in Needs attention. Keep evidence and original replies immutable. |
+| O-07 | P0 | Conversation review and feedback | Staff can browse one row per retained assistant reply, see its outcome and available input/output tokens, and rate it Good or Needs improvement. The full conversation remains available from the selected reply. A Needs improvement rating requires actionable written feedback and creates or links an item in Needs attention. Keep evidence and original replies immutable. |
 | O-05 | P1 | Operator copilot | Suggest grouped gaps and draft a proposed policy or test; staff must verify all facts and approve publication. No autonomous policy changes. |
 | O-06 | P1 | Policy rollback and richer analytics | Restore previous content as a new version; group similar inquiries; compare outcomes over time. |
 
@@ -54,7 +54,7 @@ P0 is required for the demo. P1 is optional. Sequence textual knowledge editing 
 5. Request a tour; select slot, confirm, book once, show receipt; retry cannot double book.
 6. Ask about the missing sibling discount policy. Staff publish a fictional 10% policy, verify that a read-only replay and a fresh question use the new version, and inspect the original gap and evidence.
 7. Ask for help a staff member can provide. Send a request, return to the conversation after a staff reply, and see who replied and whether the request is complete. In the unavailable scenario, give a clear contact option with no response-time promise.
-8. Open an existing chat in Conversation log, inspect its response and token usage, and mark the answer Needs improvement with a note. Find the linked case in Needs attention and verify the original reply is preserved.
+8. Open a reply in Responses, inspect its evidence and token usage, and mark the answer Needs improvement with a note. Find the linked case in Needs attention and verify the original reply is preserved.
 
 ## Success criteria (proposed, not measured)
 

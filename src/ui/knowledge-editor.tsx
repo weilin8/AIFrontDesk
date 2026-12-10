@@ -94,9 +94,17 @@ export function KnowledgeEditor({ detail, published }: { detail: KnowledgeDetail
     {preview && <section className="knowledge-preview" aria-label="Publication preview">
       <h4>Publication preview · {preview.title}</h4>
       <p>Effective {preview.effectiveFrom}{preview.effectiveUntil && ` until ${preview.effectiveUntil} (exclusive)`}</p>
-      <VersionContent version={previewVersion(detail, preview)} />
+      <VersionComparison detail={detail} draft={preview} />
       <button disabled={busy} onClick={() => { void publish(preview); }}>Publish version {preview.expectedVersion + 1}</button>
     </section>}
     {error && <p role="alert">{error}</p>}
   </section>;
+}
+
+function VersionComparison({ detail, draft }: { detail: KnowledgeDetail; draft: KnowledgePublication }) {
+  const current = detail.versions.find(version => version.source.version === detail.effectiveVersion);
+  return <div className="version-comparison">
+    <section><h4>Current</h4>{current ? <VersionContent version={current} /> : <p>No version is currently published.</p>}</section>
+    <section><h4>Proposed</h4><VersionContent version={previewVersion(detail, draft)} /></section>
+  </div>;
 }

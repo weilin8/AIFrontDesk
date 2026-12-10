@@ -96,29 +96,42 @@ export function ReviewInbox({ openKnowledge, firstReview }: { openKnowledge: () 
     await refreshSelected(id);
   }
 
-  return <section className="card" aria-labelledby="needs-attention">
-    <div className="session-bar">
-      <h2 id="needs-attention">Needs attention</h2>
-      <button className="secondary" disabled={busy} onClick={() => { setActivity(activity + 1); void load(filter); }}>Refresh reviews</button>
+  return <section className="desk-split" aria-labelledby="needs-attention" data-selected={Boolean(selected)}>
+    <div className="desk-list">
+      <div className="session-bar">
+        <h2 id="needs-attention">Needs attention</h2>
+        <button className="secondary" disabled={busy} onClick={() => { setActivity(activity + 1); void load(filter); }}>Refresh reviews</button>
+      </div>
+      <div className="times">
+        <label>Show cases <select value={filter} disabled={busy} onChange={event => { void load(event.target.value === "all" ? "all" : "pending"); }}>
+          <option value="pending">Open cases</option><option value="all">All cases</option>
+        </select></label>
+      </div>
+      {busy && <p role="status">Updating Needs attention…</p>}
+      {error && <p role="alert">{error}</p>}
+      {page?.items.length === 0 && <p className="muted">There are no reviews in this workspace.</p>}
+      {page?.items.map(item => <article className="review-case" key={item.id}>
+        <button className="desk-row" aria-pressed={selected?.item.id === item.id} disabled={busy} onClick={() => { void open(item.id); }}>
+          <span className="desk-row-meta"><span className="badge" data-urgent={item.familyWaiting}>
+            {readableLabel(item.reason)} · {readableLabel(item.status)}</span>
+            <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString()}>{receivedAge(item.createdAt)}</time>
+          </span>
+          {item.question && <strong>{item.question}</strong>}
+        </button>
+      </article>)}
+      {page?.nextCursor && <button className="secondary" disabled={busy} onClick={() => { void load(filter, page.nextCursor ?? undefined); }}>
+        Load more reviews
+      </button>}
+      <details className="desk-activity">
+        <summary>Workspace activity</summary>
+        <StaffActivity key={activity} />
+      </details>
     </div>
-    <StaffActivity key={activity} />
-    <div className="times">
-      <label>Show cases <select value={filter} disabled={busy} onChange={event => { void load(event.target.value === "all" ? "all" : "pending"); }}>
-        <option value="pending">Open cases</option><option value="all">All cases</option>
-      </select></label>
+    <div className="desk-detail">
+      {selected ? <>
+        <button className="quiet mobile-back" onClick={() => { void open(selected.item.id); }}>Back to cases</button>
+        <ReviewCase key={selected.item.id} detail={selected} changed={changed} openKnowledge={openKnowledge} />
+      </> : <div className="desk-empty">{busy ? "Loading case…" : "Choose a case to see what the family asked and what you can do next."}</div>}
     </div>
-    {busy && <p role="status">Updating Needs attention…</p>}
-    {error && <p role="alert">{error}</p>}
-    {page?.items.length === 0 && <p className="muted">There are no reviews in this workspace.</p>}
-    {page?.items.map(item => <article className="review-case" key={item.id}>
-      <button className="secondary" aria-expanded={selected?.item.id === item.id} disabled={busy} onClick={() => { void open(item.id); }}>
-        {readableLabel(item.reason)} · {readableLabel(item.status)}
-      </button>
-      <p className="muted"><time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString()}>{receivedAge(item.createdAt)}</time></p>
-      {selected?.item.id === item.id && <ReviewCase detail={selected} changed={changed} openKnowledge={openKnowledge} />}
-    </article>)}
-    {page?.nextCursor && <button className="secondary" disabled={busy} onClick={() => { void load(filter, page.nextCursor ?? undefined); }}>
-      Load more reviews
-    </button>}
   </section>;
 }

@@ -59,22 +59,23 @@ async function fixture(pool: pg.Pool) {
 }
 
 async function openOldest(page: Page) {
-  await page.getByRole("button", { name: "Conversation log", exact: true }).click();
+  await page.getByRole("button", { name: "Responses", exact: true }).click();
+  await page.getByText("Observed outcomes", { exact: true }).first().click();
   await expect(page.getByRole("region", { name: "Observed outcomes" }).getByText("Answered · 22")).toBeVisible();
-  const old = page.getByRole("button", { name: oldest, exact: true });
-  await expect(page.getByRole("button", { name: "Load more conversations" })).toBeVisible();
+  const old = page.locator(".desk-row").getByText(oldest, { exact: true });
+  await expect(page.getByRole("button", { name: "Load more responses" })).toBeVisible();
   await expect(old).toHaveCount(0);
-  await page.getByRole("button", { name: "Load more conversations" }).click();
+  await page.getByRole("button", { name: "Load more responses" }).click();
   await old.click();
-  return page.getByRole("region", { name: "Conversation detail" });
+  return page.getByRole("region", { name: "Response detail" });
 }
 
 async function rateOldest(page: Page) {
   const detail = await openOldest(page);
+  await detail.getByText("Read conversation", { exact: true }).click();
   await expect(detail.getByText(staffMessage)).toBeVisible();
   await expect(detail.getByText("Input tokens: 0 · Output tokens: 0", { exact: true })).toBeVisible();
-  await expect(detail.getByText("Input tokens: Unavailable · Output tokens: Unavailable", { exact: true })).toBeVisible();
-  const reply = detail.locator(".assistant").first();
+  const reply = detail.locator(".reply-inspection");
   const original = reply.locator("details").filter({ has: page.getByText("Original response and evidence", { exact: true }) });
   await original.locator("summary").click();
   await expect(original.getByText("Regular weekday hours · Version 1 · Effective 2000-01-01")).toBeVisible();
@@ -83,9 +84,18 @@ async function rateOldest(page: Page) {
   await reply.getByText(/Read-only replay/).click();
   await expect(reply.getByText("Replay: try the Little Oaks desk.")).toBeVisible();
   await expect(reply.getByText("Input tokens: 32 · Output tokens: 8")).toBeVisible();
-  const secondReply = detail.locator(".assistant").last();
+  if (await page.getByRole("button", { name: "Back to responses" }).isVisible()) {
+    await page.getByRole("button", { name: "Back to responses" }).click();
+  }
+  await page.locator(".desk-row").getByText("When does the office open?", { exact: true }).click();
+  const secondReply = detail.locator(".reply-inspection");
+  await expect(secondReply.getByText("Input tokens: Unavailable · Output tokens: Unavailable", { exact: true })).toBeVisible();
   await secondReply.getByRole("button", { name: "Good", exact: true }).click();
   await expect(secondReply.locator(".rating-attribution").getByText("Good", { exact: true })).toBeVisible();
+  if (await page.getByRole("button", { name: "Back to responses" }).isVisible()) {
+    await page.getByRole("button", { name: "Back to responses" }).click();
+  }
+  await page.locator(".desk-row").getByText(oldest, { exact: true }).click();
   await reply.getByRole("button", { name: "Needs improvement" }).click();
   await reply.getByRole("button", { name: "Save feedback" }).click();
   await expect(reply.getByLabel("What should improve?")).toBeFocused();
@@ -106,9 +116,10 @@ test("staff inspect older turns, rate both ways and follow durable feedback with
     await signIn(page, workspace.staff);
     await rateOldest(page);
     await page.reload();
-    await expect(page.getByRole("button", { name: "Response feedback · Pending" })).toHaveCount(1);
-    await page.getByRole("button", { name: "Response feedback · Pending" }).click();
+    await expect(page.locator(".desk-row").getByText("Response feedback · Pending", { exact: true })).toHaveCount(1);
+    await page.locator(".desk-row").getByText("Response feedback · Pending", { exact: true }).click();
     await expect(page.getByText(note)).toBeVisible();
+    await page.getByText("Read conversation", { exact: true }).click();
     await expect(page.getByRole("log").getByText(originalMessage)).toBeVisible();
     const path = `/api/staff/conversations/${id}`;
     const data = { exchangeId: original.id, rating: "needs_improvement", note };
@@ -119,10 +130,12 @@ test("staff inspect older turns, rate both ways and follow durable feedback with
 
     await signIn(outsider, workspace.parent);
     expect((await outsider.request.get("/api/staff/conversations")).status()).toBe(401);
+    expect((await outsider.request.get("/api/staff/responses")).status()).toBe(401);
     expect((await outsider.request.get(path)).status()).toBe(401);
     expect((await outsider.request.post(`${path}/ratings`, { data })).status()).toBe(401);
     await signIn(outsider, neighbor.staff);
     expect(await (await outsider.request.get("/api/staff/conversations")).json()).toEqual({ items: [], nextCursor: null });
+    expect(await (await outsider.request.get("/api/staff/responses")).json()).toEqual({ items: [], nextCursor: null });
     expect((await outsider.request.get(path)).status()).toBe(404);
     expect((await outsider.request.post(`${path}/ratings`, { data })).status()).toBe(404);
   } finally {

@@ -87,6 +87,9 @@ test("sensitive requests never promise clearance and staff approve, edit or reje
     await expect(parent.locator(".staff").getByText(/This is not medical advice or attendance clearance/)).toBeVisible();
 
     await ask(parent, "My child had a rash; may they return?");
+    if (await staff.getByRole("button", { name: "Back to cases" }).isVisible()) {
+      await staff.getByRole("button", { name: "Back to cases" }).click();
+    }
     await staff.getByRole("button", { name: "Refresh reviews" }).click();
     await staff.getByText(/Illness review · Pending/).first().click();
     await staff.getByRole("button", { name: "Reject request" }).first().click();
@@ -113,6 +116,7 @@ test("a confirmed simulated tour is booked exactly once and stays durable", asyn
       replay: { outcome: "failed", reasonCode: "replay_read_only" },
     });
     expect(await (await parent.request.get(`/api/conversations/${first.conversationId}`)).json()).toEqual(await before.json());
+    await staff.locator(".desk-activity > summary").click();
     await expect(staff.getByText("Pending reviews: 0")).toBeVisible();
     await ask(parent, `How about ${tourDate}?`);
     await expect(parent.getByText("A newer tour offer replaced this time.")).toBeVisible();
@@ -141,7 +145,7 @@ test("cancelling a tour creates no booking", async ({ browser }) => {
 test("staff publish the sibling discount and verify a read-only replay before resolving", async ({ browser }) => {
   await withWorkspace(browser, async (parent, openStaff) => {
     await ask(parent, "Do you offer a sibling discount?");
-    await expect(parent.getByRole("button", { name: "Ask staff" })).toBeVisible();
+    await expect(parent.getByRole("button", { name: /Ask the office|Leave a message/ })).toBeVisible();
     const staff = await openStaff();
     await expect(staff.getByRole("heading", { name: "Needs attention" })).toBeVisible();
     const original = traceResponse.array().parse(await (await staff.request.get("/api/traces")).json());

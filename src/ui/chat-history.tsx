@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import type { Conversation, ParentAnswer } from "../contracts/api.ts";
 import { deskPhone } from "../contracts/handoff.ts";
 
@@ -9,6 +8,7 @@ type AssistantTurn = Extract<Turn, { role: "assistant" }>;
 
 interface ParentControls {
   disabled: boolean;
+  availability?: "online" | "away";
   decide(id: string, decision: "confirm" | "cancel"): Promise<void>;
   askStaff(id: string): Promise<void>;
 }
@@ -35,7 +35,7 @@ function OfficeContact() {
 }
 
 const messages = {
-  pending: "Staff received your request. We don’t have an estimate for when they’ll reply.",
+  pending: "The office has your message. We’ll reply here.",
   replied: "Staff replied. This request is complete.",
   closed: "Staff closed this request.",
   expired: "This staff request expired. Contact the center office if you still need help.",
@@ -46,7 +46,7 @@ function Handoff({ turn, controls }: { turn: AssistantTurn; controls?: ParentCon
   const { handoff } = turn;
   if (!handoff) return null;
   if (handoff === "offered") {
-    return controls && <button className="secondary" disabled={controls.disabled} onClick={() => { void controls.askStaff(turn.exchangeId); }}>Ask staff</button>;
+    return controls && <button className="secondary" disabled={controls.disabled} onClick={() => { void controls.askStaff(turn.exchangeId); }}>{controls.availability === "away" ? "Leave a message" : "Ask the office"}</button>;
   }
   return <>
     <p className="request-status" role="status">{messages[handoff]}</p>
@@ -71,7 +71,7 @@ function TurnContents({ turn, controls }: { turn: Turn; controls?: ParentControl
   if (turn.role === "staff") return <><strong>{turn.author}</strong><p>{turn.message}</p></>;
   const { response } = turn;
   return <>
-    <strong>AI front desk</strong>
+    {!controls && <strong>AI front desk</strong>}
     <p>{response.message}</p>
     {response.outcome === "action_completed" && <TourReceipt receipt={response.receipt} />}
     {controls && ["restricted", "expired"].includes(response.outcome) && <OfficeContact />}
@@ -80,15 +80,15 @@ function TurnContents({ turn, controls }: { turn: Turn; controls?: ParentControl
   </>;
 }
 
-export function ChatHistory({ turns, controls, focus, inspectReply }: {
-  turns: Turn[]; controls?: ParentControls; focus?: string; inspectReply?: (id: string) => ReactNode;
+export function ChatHistory({ turns, controls, focus, greeting }: {
+  greeting?: string; turns: Turn[]; controls?: ParentControls; focus?: string;
 }) {
   return <div className="chat-history" role="log" aria-label="Conversation">
+    {greeting && <div className="assistant"><p>{greeting}</p></div>}
     {turns.map(turn => <div className={`${turn.role}${turn.exchangeId === focus ? " focused-exchange" : ""}`}
       key={`${turn.exchangeId}:${turn.role}`}>
       <TurnContents turn={turn} controls={controls} />
-      {inspectReply && turn.role === "staff" && <time dateTime={turn.sentAt}>{new Date(turn.sentAt).toLocaleString()}</time>}
-      {turn.role === "assistant" && inspectReply?.(turn.exchangeId)}
+      {!controls && turn.role === "staff" && <time dateTime={turn.sentAt}>{new Date(turn.sentAt).toLocaleString()}</time>}
     </div>)}
   </div>;
 }

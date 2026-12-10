@@ -15,6 +15,19 @@ async function ask(page: Page, question: string) {
   await page.getByRole("button", { name: "Send" }).click();
 }
 
+async function compareResponseEvidence(staff: Page) {
+  const evidence = staff.getByText("Original response and evidence", { exact: true });
+  await staff.getByText("What are your weekday hours?", { exact: true }).click();
+  await evidence.click();
+  await expect(staff.getByText("Regular weekday hours · Version 1 · Effective 2000-01-01")).toBeVisible();
+  if (await staff.getByRole("button", { name: "Back to responses" }).isVisible()) {
+    await staff.getByRole("button", { name: "Back to responses" }).click();
+  }
+  await staff.locator(".desk-row").getByText("When do you open and close on weekdays?", { exact: true }).click();
+  await evidence.click();
+  await expect(staff.getByText(/Regular weekday hours · Version 2 · Effective/)).toBeVisible();
+}
+
 test("parent sees current hours and preserves original evidence after staff publish", async ({ page, browser }) => {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error("Phase 1 browser tests require TEST_DATABASE_URL");
@@ -49,16 +62,12 @@ test("parent sees current hours and preserves original evidence after staff publ
     await expect(page.getByText(/8:00 a.m. to 5:00 p.m./)).toBeVisible();
     const other = await neighborContext.newPage();
     await signIn(other, neighbor.parent);
-    await expect(other.getByRole("heading", { name: "Chat with the front desk" })).toBeVisible();
+    await expect(other.getByRole("heading", { name: "Little Oaks office" })).toBeVisible();
     expect((await other.request.get(`/api/conversations/${original.conversationId}`)).status()).toBe(404);
     expect((await other.request.post("/api/demo/reset")).status()).toBe(401);
-    await staff.getByRole("button", { name: "Conversation log" }).click();
-    await staff.getByRole("button", { name: "What are your weekday hours?", exact: true }).click();
-    const evidence = staff.getByText("Original response and evidence", { exact: true });
-    await expect(evidence).toHaveCount(2);
-    for (const entry of await evidence.all()) await entry.click();
-    await expect(staff.getByText("Regular weekday hours · Version 1 · Effective 2000-01-01")).toBeVisible();
-    await expect(staff.getByText(/Regular weekday hours · Version 2 · Effective/)).toBeVisible();
+    await staff.getByRole("button", { name: "Responses" }).click();
+    await compareResponseEvidence(staff);
+    await staff.getByText("Demo workspace settings").click();
     await staff.getByRole("button", { name: "Reset workspace", exact: true }).click();
     await staff.getByRole("button", { name: "Confirm reset" }).click();
     await staff.getByRole("button", { name: "Knowledge", exact: true }).click();
@@ -87,17 +96,21 @@ test("staff triages an unsupported question in the actual workspace inbox", asyn
 
     const staff = await staffContext.newPage();
     await signIn(staff, workspace.staff);
+    await staff.locator(".desk-activity > summary").click();
     await expect(staff.getByText("Pending reviews: 1")).toBeVisible();
     await expect(staff.getByText("unsupported · Failed · 1")).toBeVisible();
     await staff.getByText("Unsupported · Pending").click();
     await staff.getByRole("button", { name: "Dismiss", exact: true }).click();
-    await expect(staff.getByText("Unsupported · Dismissed")).toBeVisible();
+    await expect(staff.getByText("Unsupported · Dismissed")).toBeAttached();
+    if (await staff.getByRole("button", { name: "Back to cases" }).isVisible()) {
+      await staff.getByRole("button", { name: "Back to cases" }).click();
+    }
     await expect(staff.getByText("Pending reviews: 0")).toBeVisible();
     await staff.reload();
     await staff.getByLabel("Show cases").selectOption("all");
     await expect(staff.getByText("Unsupported · Dismissed")).toBeVisible();
-    await staff.getByRole("button", { name: "Conversation log" }).click();
-    await staff.getByRole("button", { name: "What is the weather tomorrow?", exact: true }).click();
+    await staff.getByRole("button", { name: "Responses" }).click();
+    await staff.getByRole("region", { name: "Responses", exact: true }).locator(".desk-row").getByText("What is the weather tomorrow?", { exact: true }).click();
     await staff.getByText("Original response and evidence", { exact: true }).click();
     await expect(staff.getByText("Failed · Unsupported")).toBeVisible();
   } finally {
