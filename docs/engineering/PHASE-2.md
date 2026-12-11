@@ -26,7 +26,7 @@ Point the launcher at a dedicated synthetic demo database and open `http://127.0
 DATABASE_URL='postgresql://postgres@127.0.0.1:56563/postgres' npm run dev
 ```
 
-Use the connection string for your running demo database. To configure it once for the workspace, put `DATABASE_URL` in the gitignored `.env.local` and run `npm run dev`. A workspace runner can supply a different port with `npm run dev -- --port 56790`. Open the printed loopback address. For the hosted picker, follow the [protected Preview setup](HOSTED-PREVIEW.md).
+Use the connection string for your running demo database. To configure it once for the workspace, put `DATABASE_URL` in the gitignored `.env.local` and run `npm run dev`. A workspace runner can supply a different port with `npm run dev -- --port 56790`. Open the printed loopback address. For the hosted picker, follow the [public Preview setup](HOSTED-PREVIEW.md).
 
 ### Vercel AI Gateway
 

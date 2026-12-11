@@ -417,13 +417,9 @@ function hostedEnvironment() {
   vi.stubEnv("DESK_HOSTED_DEMO_SECRET", "test-hosted-profile-secret-fixture-only");
 }
 
-const challenge = () => new Response(null, {
-  status: 302, headers: { location: "https://vercel.com/sso-api?fixture=1" },
-});
-
-test("both protected Preview origins issue secure scoped cookies and enforce same-origin selection", async () => {
+test("both public Preview origins issue secure scoped cookies without an authentication probe", async () => {
   hostedEnvironment();
-  const fetchProbe = vi.fn<(url: string) => Promise<Response>>().mockResolvedValue(challenge());
+  const fetchProbe = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
   vi.stubGlobal("fetch", fetchProbe);
   for (const host of [previewHost, stableHost]) {
     const result = await profile(hostedProfile(host));
@@ -435,23 +431,18 @@ test("both protected Preview origins issue secure scoped cookies and enforce sam
   }
   expect((await profile(hostedProfile(previewHost, `https://${stableHost}`))).status).toBe(401);
   expect((await profile(hostedProfile("outside.test"))).status).toBe(503);
-  expect(new Set(fetchProbe.mock.calls.map(call => call[0]))).toEqual(new Set([
-    `https://${previewHost}/api/health`, `https://${stableHost}/api/health`,
-  ]));
+  expect(fetchProbe).not.toHaveBeenCalled();
 });
 
-test("misconfigured or unprotected hosting cannot issue cookies or reuse a profile session", async () => {
+test("misconfigured hosting cannot issue cookies or reuse a profile session", async () => {
   hostedEnvironment();
-  const fetchProbe = vi.fn<(url: string) => Promise<Response>>().mockResolvedValue(challenge());
-  vi.stubGlobal("fetch", fetchProbe);
   vi.stubEnv("VERCEL_ENV", "production");
   expect((await profile(hostedProfile(previewHost))).status).toBe(503);
   vi.stubEnv("VERCEL_ENV", "preview");
   vi.stubEnv("VERCEL_PROJECT_ID", "prj_wrong");
   expect((await profile(hostedProfile(previewHost))).status).toBe(503);
-  expect(fetchProbe).not.toHaveBeenCalled();
   vi.stubEnv("VERCEL_PROJECT_ID", "prj_demo_fixture");
-  fetchProbe.mockImplementation(url => Promise.resolve(url.includes(stableHost) ? new Response(null, { status: 200 }) : challenge()));
+  vi.stubEnv("DESK_HOSTED_DEMO_SECRET", "");
   const unavailable = await profile(hostedProfile(previewHost));
   expect(unavailable.status).toBe(503);
   expect(unavailable.headers.getSetCookie()).toEqual([]);

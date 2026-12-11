@@ -17,19 +17,6 @@ function hostedOrigins() {
   return [`https://${generated}`, `https://${stable}`];
 }
 
-async function requiresVercelAuthentication(origin: string) {
-  try {
-    const response = await fetch(`${origin}/api/health`, {
-      cache: "no-store", credentials: "omit", redirect: "manual", signal: AbortSignal.timeout(2500),
-    });
-    void response.body?.cancel().catch(() => undefined);
-    const location = response.headers.get("location");
-    return response.status === 302 && Boolean(location?.startsWith("https://vercel.com/sso-api?"));
-  } catch {
-    return false;
-  }
-}
-
 function hostedSecret() {
   const secret = process.env.DESK_HOSTED_DEMO_SECRET;
   const project = process.env.DESK_HOSTED_DEMO_PROJECT_ID;
@@ -39,13 +26,12 @@ function hostedSecret() {
   return secret;
 }
 
-export async function profileDemo(host: string) {
+export function profileDemo(host: string) {
   const local = loopbackDemo(host);
   if (local) return local;
   const secret = hostedSecret();
   const origins = hostedOrigins();
   const origin = `https://${host}`;
   if (!secret || !origins?.includes(origin)) return null;
-  const protectedOrigins = await Promise.all(origins.map(requiresVercelAuthentication));
-  return protectedOrigins.every(Boolean) ? { secret, origin, secure: true } : null;
+  return { secret, origin, secure: true };
 }

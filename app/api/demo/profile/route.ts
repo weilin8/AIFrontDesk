@@ -31,16 +31,16 @@ async function chooseProfile(request: NextRequest, secret: string, role: "parent
   return { browser, token: credentials[role] };
 }
 
-async function profileRequest(request: NextRequest) {
+function profileRequest(request: NextRequest) {
   const role = demoProfile(request.headers.get(profileHeader));
   if (!role) return problem(404, "not_found");
-  const demo = await profileDemo(request.headers.get("host") ?? request.nextUrl.host);
+  const demo = profileDemo(request.headers.get("host") ?? request.nextUrl.host);
   return demo ? { ...demo, role } : problem(503, "unavailable");
 }
 
 export async function GET(request: NextRequest) {
   return handle(async () => {
-    const profile = await profileRequest(request);
+    const profile = profileRequest(request);
     if (profile instanceof Response) return profile;
     const browser = opaqueId.safeParse(request.cookies.get(browserCookie)?.value).data;
     const token = request.cookies.get(`desk_session_${profile.role}`)?.value;
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   return handle(async () => {
-    const profile = await profileRequest(request);
+    const profile = profileRequest(request);
     if (profile instanceof Response) return profile;
     if (request.headers.get("origin") !== profile.origin) return problem(401, "unauthorized");
     const input = await readInput(request, demoSessionView);

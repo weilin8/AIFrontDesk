@@ -58,7 +58,7 @@ export async function signedSession(request: NextRequest) {
   const profile = demoProfile(request.headers.get(profileHeader));
   if (!profile) return null;
   const input = opaqueId.safeParse(request.cookies.get(`desk_session_${profile}`)?.value);
-  if (!input.success || !await profileDemo(request.headers.get("host") ?? request.nextUrl.host)) return null;
+  if (!input.success || !profileDemo(request.headers.get("host") ?? request.nextUrl.host)) return null;
   const session = await resolveSession(db().pool, input.data);
   return session?.role === profile ? session : null;
 }

@@ -1,8 +1,8 @@
 # Hosted preview
 
-Use an authenticated Vercel Preview deployment for synthetic testing under ADR-0001 through ADR-0007 and ADR-0010 and E-03. The production release has its own Q-12 requirement. The protected preview offers the same Parent and Staff picker as the local launcher.
+Use a public Vercel Preview deployment for synthetic testing under ADR-0001 through ADR-0007 and ADR-0011 and E-03. The production release has its own Q-12 requirement. The public preview offers the same Parent and Staff picker as the local launcher.
 
-Use the Next.js preset, Node 26, and the locked install. Keep the preview and its dedicated PostgreSQL instance in the same region. Enable Vercel Authentication for **All Deployments** on the synthetic project before deploying. Keep public exceptions off. Assign the stable demo URL as a Preview alias for the approved deployment. If that URL is currently a Production alias, arrange the alias change separately with the project owner.
+Use the Next.js preset, Node 26, and the locked install. Keep the preview and its dedicated PostgreSQL instance in the same region. Configure the approved synthetic Preview URLs for public access. Assign the stable demo URL as a Preview alias for the approved deployment. If that URL is currently a Production alias, arrange the alias change separately with the project owner.
 
 Run `node scripts/setup-demo-database.ts` against the dedicated database with a setup identity to install the schema. The picker provisions a fresh synthetic workspace for each browser. Give a separate runtime login usage on the application and checkpoint schemas and only the table, sequence, and function permissions the runtime requires. On Supabase, remove Data API role grants on the app's tables, views, sequences, and functions. Test the runtime connection and anonymous database permissions before configuring the deploy.
 
@@ -15,13 +15,13 @@ Set these variables in Vercel's Preview environment:
 | `AI_GATEWAY_API_KEY` | Restricted model-provider credential. |
 | `AI_GATEWAY_MODEL` | Model selected for the preview. |
 | `DESK_HOSTED_DEMO_PROJECT_ID` | ID of the approved synthetic project. It must match Vercel’s system-provided `VERCEL_PROJECT_ID`. |
-| `DESK_HOSTED_DEMO_STABLE_HOST` | Protected stable Preview alias, without scheme or path. |
-| `DESK_HOSTED_DEMO_SECRET` | Server-only random secret of at least 32 characters used to derive synthetic role credentials. Set it only in the protected Preview environment. |
+| `DESK_HOSTED_DEMO_STABLE_HOST` | Public stable Preview alias, without scheme or path. |
+| `DESK_HOSTED_DEMO_SECRET` | Server-only random secret of at least 32 characters used to derive synthetic role credentials. Set it only in the approved Preview environment. |
 | `DESK_DEMO_CLOCK` | `2027-11-10T18:00:00Z`, within the demo calendar and tour fixtures. |
 
-Expose Vercel’s system variables to the app, including `VERCEL`, `VERCEL_ENV`, `VERCEL_PROJECT_ID`, and `VERCEL_URL`. The app probes `/api/health` on both origins without credentials and displays **The Little Oaks demo is unavailable** if it cannot confirm Vercel Authentication.
+Expose Vercel’s system variables to the app, including `VERCEL`, `VERCEL_ENV`, `VERCEL_PROJECT_ID`, and `VERCEL_URL`. The app displays **The Little Oaks demo is unavailable** when the deployment configuration is invalid or the request is outside the approved Preview origins.
 
-After approval, deploy a clean, committed source tree and record its SHA. Verify that both URLs resolve to that Preview and challenge unauthenticated requests to the root, direct profile pages, and profile API. On each URL, authenticate with Vercel, verify both picker labels, select Parent, and use **Open Staff window**. Reload both windows and verify that both roles still work in the same synthetic workspace. After Vercel Authentication, verify that `POST /api/demo/session` returns 404. Keep production promotion manual.
+After approval, deploy a clean, committed source tree and record its SHA. Verify that both URLs resolve to that Preview and serve the picker to a fresh browser. On each URL, verify both picker labels, select Parent, and use **Open Staff window**. Reload both windows and verify that both roles still work in the same synthetic workspace. Verify that `POST /api/demo/session` returns 404. Keep production promotion manual.
 
 Ask for weekday hours and inspect the saved evidence, offer the synthetic November 15 tour, confirm it in a separate request, retry the confirmation, and verify the same receipt. Reset the synthetic workspace from the staff account and check that the previous conversation is gone. Record the deployed runtime, database TLS and pool checks, and the observed checkpoint and retry outcomes.
 

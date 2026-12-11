@@ -9,6 +9,6 @@ export default async function ProfilePage({ params }: { params: Promise<{ role: 
   const host = (await headers()).get("host") ?? "";
   const role = demoProfile((await params).role);
   if (!role) notFound();
-  if (!await profileDemo(host)) return <main><DemoEntry available={false} /></main>;
+  if (!profileDemo(host)) return <main><DemoEntry available={false} /></main>;
   return <main><Desk profileRole={role} /></main>;
 }
