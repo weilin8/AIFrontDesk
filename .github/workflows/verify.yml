@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   merge_group:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -45,8 +46,13 @@ jobs:
           rm gitleaks.tar.gz
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run verify
+      - run: npm run verify:ci
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+      - if: github.event_name == 'workflow_dispatch'
+        run: npx playwright install --with-deps chromium
+      - if: github.event_name == 'workflow_dispatch'
+        run: npm run test:e2e
         env:
           TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f

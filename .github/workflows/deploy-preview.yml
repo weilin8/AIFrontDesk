@@ -48,6 +48,7 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - name: Deploy and verify public Preview
+        id: preview
         if: steps.current.outputs.deploy == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -98,3 +99,12 @@ jobs:
           verify_public_preview "$alias_url"
           printf '### Vercel Preview ready\n\nCommit `%s`\n\n[Open demo](%s)\n\n[Deployment](https://%s)\n' \
             "$sha" "$alias_url" "$host" >> "$GITHUB_STEP_SUMMARY"
+          echo "url=$alias_url" >> "$GITHUB_OUTPUT"
+      - name: Run the two live Preview smoke tests
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          DESK_PREVIEW_SMOKE_URL: ${{ steps.preview.outputs.url }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:preview
