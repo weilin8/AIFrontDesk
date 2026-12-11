@@ -3,13 +3,14 @@ import type { HandoffStatus, StaffFollowUp } from "../contracts/handoff.ts";
 
 export function explicitlyRequestsStaff(question: string) {
   return /^(?:(?:please|can i|could i|may i|i(?:'d| would) like to|i (?:want|need) to)\s+)?(?:talk (?:to|with)|speak (?:to|with)|hear from|contact|ask|reach|message)\s+(?:a |the |someone on )?(?:human|person|staff(?: member)?|teacher|front desk|someone)(?:\s+please)?[?.!]*$/i.test(question)
-    || /^(?:can (?:a |the )?(?:staff(?: member)?|teacher|human|person) (?:help|reply|contact me)|(?:i )?need (?:a |the )?(?:human|staff)(?: help)?)[?.!]*$/i.test(question);
+    || /^(?:can (?:a |the )?(?:staff(?: member)?|teacher|human|person) (?:help|reply|contact me)|(?:i )?need (?:a |the )?(?:human|staff)(?: help)?)[?.!]*$/i.test(question)
+    || /^(?:(?:can|could|would) you )?(?:please )?(?:get|(?:connect|put) me (?:through to|in touch with|with)) (?:a |the )?(?:human|person|staff(?: member)?|teacher|someone)(?: for me)?(?:,? please)?[?.!]*$/i.test(question);
 }
 
 const misplacedLunch = /\b(?:forgot(?:ten)?|left)\b[^.!?]{0,55}\blunch(?:box)?\b|\bfound\b[^.!?]{0,55}\blunchbox\b|\blunch(?:box)? (?:is )?(?:missing|still in|at home|in the car)\b/i;
 const lunchDecision = /\b(?:come back|bring (?:it|lunch|food) (?:back|in)|set aside|reserve|has a lunch|will (?:he|she|they) (?:eat|have))\b/i;
 const blanketLogistics = /\b(?:drop(?:ping)?[ -](?:it[ -])?off|bring|leave)\b/i;
-const blanketTiming = /\b(?:forgot(?:ten)?|today|lunch break|noon|before (?:rest|nap)|at home|by the (?:front )?door)\b/i;
+const blanketTiming = /\b(?:forgot(?:ten)?|today|lunch break|noon|before (?:the )?(?:rest|nap)|at home|by the (?:front )?door)\b/i;
 
 export function requestedStaffFollowUp(question: string): StaffFollowUp | undefined {
   if (/\bblanket\b/i.test(question) && blanketLogistics.test(question) && blanketTiming.test(question)) return "rest";

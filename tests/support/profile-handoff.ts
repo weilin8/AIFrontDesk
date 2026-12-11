@@ -12,8 +12,7 @@ export async function exerciseProfileHandoff(page: Page, browser: Browser, origi
   const { conversationId, turns } = conversationResponse.parse(await sent.json());
   const exchange = turns.findLast(item => item.role === "assistant");
   if (!exchange) throw new Error("Expected a saved assistant exchange");
-  const handoff = await page.request.post(`${origin}/demo/parent/api/conversations/${conversationId}/handoff`, { data: { exchangeId: exchange.exchangeId } });
-  expect(handoff.ok()).toBe(true);
+  expect(exchange.handoff).toBe("pending");
   const replyPath = `/api/reviews/${exchange.exchangeId}/reply`;
   const reply = { message: "I checked with the classroom. You can drop off the blanket at noon." };
   expect((await page.request.post(`${origin}/demo/parent${replyPath}`, { data: reply })).status()).toBe(401);

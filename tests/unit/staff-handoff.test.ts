@@ -10,6 +10,9 @@ test("routine failures may offer staff contact while protected answers cannot", 
   expect(explicitlyRequestsStaff("Could I speak with a staff member?")).toBe(true);
   expect(explicitlyRequestsStaff("Can a staff member help?")).toBe(true);
   expect(explicitlyRequestsStaff("Does staff need me to bring lunch?")).toBe(false);
+  expect(explicitlyRequestsStaff("can you get a staff for me")).toBe(true);
+  expect(explicitlyRequestsStaff("Could you connect me with a staff member, please?")).toBe(true);
+  expect(explicitlyRequestsStaff("Can you get a staff phone number for me?")).toBe(false);
   expect(canAskStaff(failed)).toBe(true);
   expect(canAskStaff({ ...failed, outcome: "urgent", risk: "urgent" })).toBe(false);
   expect(canAskStaff({ ...failed, risk: "sensitive" })).toBe(false);
@@ -31,6 +34,7 @@ test.each([
   ["His lunchbox is still in my car. Is there food for him?", "lunch"],
   ["Can you set aside a meal today?", "lunch"],
   ["Can I bring a blanket at noon before nap?", "rest"],
+  ["When can I drop off blanket for my child before the nap time?", "rest"],
   ["Should I bring a labeled blanket for preschool rest?", undefined],
   ["I found the lunch menu online. How much does a backup lunch cost?", undefined],
   ["What does a backup lunch cost?", undefined],

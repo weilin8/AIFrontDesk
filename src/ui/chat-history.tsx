@@ -35,7 +35,7 @@ function OfficeContact() {
 }
 
 const messages = {
-  pending: "The office has your message. We’ll reply here.",
+  pending: "I sent your request to the Little Oaks office. You can check here for a reply.",
   replied: "Staff replied. This request is complete.",
   closed: "Staff closed this request.",
   expired: "This staff request expired. Contact the center office if you still need help.",
@@ -44,11 +44,11 @@ const messages = {
 
 const followUpCopy: Record<StaffFollowUp, { offer: string; action: string }> = {
   lunch: {
-    offer: "I understand you need to decide whether to come back. Would you like me to ask the office to confirm with the classroom before lunch whether a meal can be set aside?",
+    offer: "I can ask the office to check with the classroom before lunch whether a meal can be set aside.",
     action: "Ask the office to check lunch",
   },
   rest: {
-    offer: "I understand you want the blanket there before rest. Would you like me to ask the office whether you can drop it off before rest?",
+    offer: "I can ask the office whether you can drop off the blanket before rest.",
     action: "Ask the office about blanket drop-off",
   },
 };
@@ -57,16 +57,16 @@ function HandoffOffer({ turn, controls }: { turn: AssistantTurn; controls: Paren
   const followUp = turn.staffFollowUp && followUpCopy[turn.staffFollowUp];
   const away = controls.availability === "away";
   return <>
-    {followUp && <p>{followUp.offer}</p>}
+    <p>{followUp?.offer ?? "I can send a request to the Little Oaks office."}</p>
     <button className="secondary" disabled={controls.disabled} onClick={() => { void controls.askStaff(turn.exchangeId); }}>
       {away ? "Leave a message" : followUp?.action ?? "Ask the office"}
     </button>
-    {away && followUp && <DirectTimeSensitiveContact />}
+    <HandoffContact />
   </>;
 }
 
-function DirectTimeSensitiveContact() {
-  return <><p>If you need an answer soon, please call the office. There’s no confirmed chat reply time.</p><OfficeContact /></>;
+function HandoffContact() {
+  return <><p>There’s no confirmed chat reply time. You can call the office directly.</p><OfficeContact /></>;
 }
 
 function Handoff({ turn, controls }: { turn: AssistantTurn; controls?: ParentControls }) {
@@ -76,9 +76,9 @@ function Handoff({ turn, controls }: { turn: AssistantTurn; controls?: ParentCon
   const timeSensitivePending = handoff === "pending" && Boolean(staffFollowUp);
   return <>
     <p className="request-status" role="status">
-      {timeSensitivePending ? "The office has your time-sensitive message. You can check here for their reply." : messages[handoff]}
+      {timeSensitivePending ? "I sent your time-sensitive request to the Little Oaks office. You can check here for a reply." : messages[handoff]}
     </p>
-    {controls && timeSensitivePending && <DirectTimeSensitiveContact />}
+    {controls && handoff === "pending" && <HandoffContact />}
     {controls && ["expired", "unavailable"].includes(handoff) && <OfficeContact />}
   </>;
 }
