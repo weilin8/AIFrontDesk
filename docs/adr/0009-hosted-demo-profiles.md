@@ -1,9 +1,9 @@
 # ADR-0009: Protected hosted demo profiles in separate windows
 
-Status: Accepted
+Status: Superseded
 Date: 2026-12-10
 Supersedes: ADR-0008
-Superseded by: None
+Superseded by: ADR-0010
 
 ## Context
 

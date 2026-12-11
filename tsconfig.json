@@ -35,7 +35,11 @@
     ".context/local-demo-next/types/**/*.ts",
     ".context/local-demo-next/dev/types/**/*.ts",
     ".context/local-demo-test-next/types/**/*.ts",
-    ".context/local-demo-test-next/dev/types/**/*.ts"
+    ".context/local-demo-test-next/dev/types/**/*.ts",
+    ".context/unavailable-demo-4182/types/**/*.ts",
+    ".context/unavailable-demo-4182/dev/types/**/*.ts",
+    ".context/unavailable-demo-4183/types/**/*.ts",
+    ".context/unavailable-demo-4183/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

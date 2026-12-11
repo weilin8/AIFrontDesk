@@ -3,8 +3,7 @@ import { POST as handoff } from "../../app/api/conversations/[id]/handoff/route.
 import { GET as reviewDetail } from "../../app/api/reviews/[id]/route.ts";
 import { POST as staffReply } from "../../app/api/reviews/[id]/reply/route.ts";
 import { NextRequest } from "next/server";
-import { beforeEach, expect, test, vi } from "vitest";
-import { GET as session, POST as signIn, DELETE as signOut } from "../../app/api/demo/session/route.ts";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { POST as chat } from "../../app/api/chat/route.ts";
 import { GET as conversation } from "../../app/api/conversations/[id]/route.ts";
 import { POST as publish } from "../../app/api/policies/[id]/publish/route.ts";
@@ -16,7 +15,7 @@ import { POST as disposition } from "../../app/api/reviews/[id]/disposition/rout
 import { GET as traces } from "../../app/api/traces/route.ts";
 import { db, configuredModel } from "../../app/api/desk-runtime.ts";
 import { provisionWorkspace } from "../../src/adapters/demo-workspaces.ts";
-import { openAIHours } from "../../src/adapters/openai-hours.ts";
+import { openAIFrontDesk } from "../../src/adapters/openai-front-desk.ts";
 
 const fakes = vi.hoisted(() => ({ query: vi.fn(), release: vi.fn(), provider: vi.fn() }));
 
@@ -51,11 +50,13 @@ const payload = {
 const params = (value = id) => ({ params: Promise.resolve({ id: value }) });
 const provider = { status: "completed", model: "fixture", output_parsed: { route: "hours" }, usage: { input_tokens: 10, output_tokens: 8 } };
 
-function request(data?: unknown, authenticated = true, protocol = "http") {
-  return new NextRequest(`${protocol}://desk.local/`, {
+let requestRole = "staff";
+
+function request(data?: unknown, authenticated = true, path = "/") {
+  return new NextRequest(`http://127.0.0.1:3030${path}`, {
     method: data === undefined ? "GET" : "POST",
     body: data === undefined ? null : JSON.stringify(data),
-    headers: { ...(authenticated && { cookie: `desk_session=${id}` }), "content-type": "application/json" },
+    headers: { ...(authenticated && { cookie: `desk_session_${requestRole}=${id}`, "x-desk-demo-profile": requestRole }), "content-type": "application/json" },
   });
 }
 
@@ -73,6 +74,7 @@ function resultRows(statement: string, result: boolean) {
 }
 
 function queries(role: string, { workspace = true, found = true, result = true, allowed = true } = {}) {
+  requestRole = role;
   let exchange: { question: unknown; trace: unknown; createdAt: Date } | undefined;
   function workspaceLookup(statement: string) {
     if (statement.includes("credential_hash =")) return { rows: found ? [{ ...actor, role }] : [] };
@@ -94,6 +96,9 @@ function queries(role: string, { workspace = true, found = true, result = true, 
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("DESK_LOCAL_DEMO_PORT", "3030");
+  vi.stubEnv("DESK_LOCAL_DEMO_SECRET", "unit-test-local-picker");
   vi.stubEnv("DATABASE_URL", "postgresql://fixture/database");
   vi.stubEnv("AI_GATEWAY_API_KEY", "");
   vi.stubEnv("AI_GATEWAY_MODEL", "");
@@ -105,23 +110,17 @@ beforeEach(() => {
   queries("staff");
 });
 
-test("sign-in establishes a secure role cookie and rejects invalid or expired sessions", async () => {
-  const response = await signIn(request({ accessCode: id }, false, "https"));
-  expect(response.status).toBe(200);
-  expect(response.headers.get("set-cookie")).toMatch(/HttpOnly.*SameSite=strict|SameSite=strict.*HttpOnly/i);
-  expect(response.headers.get("set-cookie")).toContain("Secure");
-  expect((await session(request())).status).toBe(200);
-  const crossOrigin = new NextRequest("https://desk.local", { method: "POST", headers: { origin: "https://other.local" } });
-  expect((await signIn(crossOrigin)).status).toBe(400);
-  expect((await reset(crossOrigin)).status).toBe(401);
-  expect(signOut(crossOrigin).status).toBe(401);
-  expect((await session(request(undefined, false))).status).toBe(401);
-  expect((await signIn(request({ accessCode: "invalid" }))).status).toBe(400);
-  expect((await signIn(request("x".repeat(16_385)))).status).toBe(400);
-  expect((await signIn(new NextRequest("http://desk.local", { method: "POST", body: "invalid" }))).status).toBe(400);
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+test("legacy root credentials and expired scoped sessions cannot authorize requests", async () => {
+  const legacy = new NextRequest("http://127.0.0.1:3030/", { headers: { cookie: `desk_session=${id}` } });
+  expect((await policy(legacy)).status).toBe(401);
+  expect((await policy(request(undefined, false))).status).toBe(401);
   queries("staff", { found: false });
-  expect((await signIn(request({ accessCode: id }))).status).toBe(401);
-  expect(signOut(request()).headers.get("set-cookie")).toContain("desk_session=");
+  expect((await policy(request())).status).toBe(401);
   const keys = await provisionWorkspace(db().pool);
   expect(keys.parent).not.toBe(keys.staff);
   expect(fakes.query.mock.lastCall?.[1]).not.toContain(keys.parent);
@@ -174,11 +173,11 @@ test("provider errors, lost dependencies and missing provider metadata fail safe
   expect(configuredModel().version).toBe("unconfigured");
   await expect(configuredModel().classify("what are your hours")).rejects.toThrow();
   fakes.provider.mockResolvedValue({ ...provider, usage: null });
-  await expect(openAIHours("fixture", "fixture").classify("when do you open")).resolves.toMatchObject({ tokenUsage: null });
+  await expect(openAIFrontDesk("fixture", "fixture").classify("when do you open")).resolves.toMatchObject({ tokenUsage: null });
   fakes.provider.mockResolvedValue({ ...provider, status: "incomplete" });
-  await expect(openAIHours("fixture", "fixture").classify("when do you open")).rejects.toThrow();
+  await expect(openAIFrontDesk("fixture", "fixture").classify("when do you open")).rejects.toThrow();
   fakes.provider.mockResolvedValue({ ...provider, output_parsed: null });
-  await expect(openAIHours("fixture", "fixture").classify("when do you open")).rejects.toThrow();
+  await expect(openAIFrontDesk("fixture", "fixture").classify("when do you open")).rejects.toThrow();
   vi.stubEnv("DATABASE_URL", "");
   expect((await policy(request())).status).toBe(503);
   vi.stubEnv("DATABASE_URL", "postgresql://fixture/database");
@@ -197,7 +196,7 @@ test("operator metrics and review routes enforce staff scope and disposition rul
   });
   expect(await (await metrics(request())).json()).toEqual({ pendingReviews: 1, openGaps: 1, events: [] });
   expect(await (await reviews(request())).json()).toMatchObject({ items: [{ id, traceId: id, createdAt: stamp.toISOString() }], nextCursor: null });
-  expect((await reviews(new NextRequest("http://desk.local/?status=wrong", { headers: { cookie: `desk_session=${id}` } }))).status).toBe(400);
+  expect((await reviews(request(undefined, true, "/?status=wrong"))).status).toBe(400);
   expect((await disposition(request({ status: "wrong" }), params())).status).toBe(400);
   expect((await disposition(request({ status: "resolved" }), params())).status).toBe(409);
   expect((await disposition(request({ status: "resolved", replayTraceId: otherId }), params())).status).toBe(200);
@@ -229,11 +228,17 @@ test("local profile bootstrap requires the dedicated launcher and matching origi
   vi.stubEnv("DESK_LOCAL_DEMO_SECRET", "unit-test-local-picker");
   vi.stubEnv("DESK_LOCAL_DEMO_PORT", "56790");
   vi.stubEnv("NODE_ENV", "production");
-  expect((await profile(local())).status).toBe(404);
+  expect((await profile(local())).status).toBe(503);
   vi.stubEnv("NODE_ENV", "development");
-  expect((await profile(local("http://example.test", "example.test"))).status).toBe(404);
+  expect((await profile(local("http://example.test", "example.test"))).status).toBe(503);
   expect((await profile(local("http://example.test"))).status).toBe(401);
   expect((await profile(local(undefined, undefined, { role: "staff", actorId: id }))).status).toBe(400);
+  for (const body of ["invalid", "x".repeat(16_385)]) {
+    const malformed = new NextRequest("http://127.0.0.1:56790/api/demo/profile", {
+      method: "POST", headers: { host: "127.0.0.1:56790", origin: "http://127.0.0.1:56790", "x-desk-demo-profile": "staff" }, body,
+    });
+    expect((await profile(malformed)).status).toBe(400);
+  }
   expect(fakes.query).not.toHaveBeenCalled();
   const response = await profile(local());
   expect(response.status).toBe(200);
@@ -264,6 +269,7 @@ const mandatoryReview = { ...staffTrace, response: {
 function handoffQueries(role: string, {
   eligible = true, closed = false, exists = false, found = true, workspace = true,
 } = {}) {
+  requestRole = role;
   fakes.query.mockImplementation((statement: string) => {
     if (statement.includes("credential_hash =")) return { rows: [{ ...actor, role }] };
     if (statement.includes("FOR UPDATE")) return { rowCount: Number(workspace) };
@@ -303,6 +309,7 @@ test("a handoff can be accepted only by the parent of an eligible saved exchange
 });
 
 function replyQueries(role: string, reply: string | null, found: boolean, saved: boolean) {
+  requestRole = role;
   fakes.query.mockImplementation((statement: string) => {
     if (statement.includes("credential_hash =")) return { rows: [{ ...actor, role }] };
     if (statement.includes("SELECT h.reply_message")) return { rows: found ? [{ reply_message: reply, staff_id: id, follow_up: null }] : [] };
@@ -330,6 +337,7 @@ test("draft replies require a pending handoff, validate the draft choice, and re
 });
 
 function reviewQueries({ role = "staff", item = true, exchange = true, decision = false, approval = true } = {}) {
+  requestRole = role;
   const status = decision ? "resolved" : "pending";
   const resultAt = decision ? deadline : null;
   const result = decision ? { ...staffTrace.response, outcome: "rejected" } : null;
@@ -389,24 +397,67 @@ test("custom handoff replies are scoped to staff, validated, and saved as human-
   expect(writes[0]?.[1]).toContain(message.trim());
 });
 
-test("hosted profile selection requires the configured preview origin and sets a secure scoped cookie", async () => {
-  function hosted(origin: string, host = "preview.desk.test") {
-    return new NextRequest(`https://${host}/api/demo/profile`, {
-      method: "POST", headers: { host, origin, "x-desk-demo-profile": "staff" }, body: JSON.stringify({ role: "staff" }),
-    });
-  }
+const stableHost = "demo.desk.test";
+const previewHost = "desk-preview.vercel.app";
 
-  vi.stubEnv("DESK_HOSTED_DEMO_HOST", "preview.desk.test");
-  vi.stubEnv("DESK_HOSTED_DEMO_SECRET", "unit-test-preview-picker");
-  vi.stubEnv("VERCEL_ENV", "production");
-  expect((await profile(hosted("https://preview.desk.test"))).status).toBe(404);
+function hostedProfile(host: string, origin = `https://${host}`) {
+  return new NextRequest(`https://${host}/api/demo/profile`, {
+    method: "POST", headers: { host, origin, "x-desk-demo-profile": "staff" }, body: JSON.stringify({ role: "staff" }),
+  });
+}
+
+function hostedEnvironment() {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("VERCEL", "1");
   vi.stubEnv("VERCEL_ENV", "preview");
-  expect((await profile(hosted("https://elsewhere.test", "elsewhere.test"))).status).toBe(404);
-  expect((await profile(hosted("http://preview.desk.test"))).status).toBe(401);
-  const result = await profile(hosted("https://preview.desk.test"));
-  expect(result.status).toBe(200);
-  const staffCookie = result.headers.getSetCookie().find(cookie => cookie.startsWith("desk_session_staff="));
-  expect(staffCookie).toContain("Path=/demo/staff");
-  expect(staffCookie).toContain("Secure");
-  vi.unstubAllEnvs();
+  vi.stubEnv("VERCEL_PROJECT_ID", "prj_demo_fixture");
+  vi.stubEnv("DESK_HOSTED_DEMO_PROJECT_ID", "prj_demo_fixture");
+  vi.stubEnv("VERCEL_URL", previewHost);
+  vi.stubEnv("DESK_HOSTED_DEMO_STABLE_HOST", stableHost);
+  vi.stubEnv("DESK_HOSTED_DEMO_SECRET", "test-hosted-profile-secret-fixture-only");
+}
+
+const challenge = () => new Response(null, {
+  status: 302, headers: { location: "https://vercel.com/sso-api?fixture=1" },
+});
+
+test("both protected Preview origins issue secure scoped cookies and enforce same-origin selection", async () => {
+  hostedEnvironment();
+  const fetchProbe = vi.fn<(url: string) => Promise<Response>>().mockResolvedValue(challenge());
+  vi.stubGlobal("fetch", fetchProbe);
+  for (const host of [previewHost, stableHost]) {
+    const result = await profile(hostedProfile(host));
+    expect(result.status).toBe(200);
+    const staffCookie = result.headers.getSetCookie().find(cookie => cookie.startsWith("desk_session_staff="));
+    expect(staffCookie).toContain("Path=/demo/staff");
+    expect(staffCookie).toContain("Secure");
+    expect(staffCookie).toContain("HttpOnly");
+  }
+  expect((await profile(hostedProfile(previewHost, `https://${stableHost}`))).status).toBe(401);
+  expect((await profile(hostedProfile("outside.test"))).status).toBe(503);
+  expect(new Set(fetchProbe.mock.calls.map(call => call[0]))).toEqual(new Set([
+    `https://${previewHost}/api/health`, `https://${stableHost}/api/health`,
+  ]));
+});
+
+test("misconfigured or unprotected hosting cannot issue cookies or reuse a profile session", async () => {
+  hostedEnvironment();
+  const fetchProbe = vi.fn<(url: string) => Promise<Response>>().mockResolvedValue(challenge());
+  vi.stubGlobal("fetch", fetchProbe);
+  vi.stubEnv("VERCEL_ENV", "production");
+  expect((await profile(hostedProfile(previewHost))).status).toBe(503);
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("VERCEL_PROJECT_ID", "prj_wrong");
+  expect((await profile(hostedProfile(previewHost))).status).toBe(503);
+  expect(fetchProbe).not.toHaveBeenCalled();
+  vi.stubEnv("VERCEL_PROJECT_ID", "prj_demo_fixture");
+  fetchProbe.mockImplementation(url => Promise.resolve(url.includes(stableHost) ? new Response(null, { status: 200 }) : challenge()));
+  const unavailable = await profile(hostedProfile(previewHost));
+  expect(unavailable.status).toBe(503);
+  expect(unavailable.headers.getSetCookie()).toEqual([]);
+  const existing = new NextRequest(`https://${previewHost}/api/demo/hours`, {
+    headers: { cookie: `desk_session_staff=${id}`, "x-desk-demo-profile": "staff" },
+  });
+  expect((await policy(existing)).status).toBe(401);
+  expect(fakes.query).not.toHaveBeenCalled();
 });

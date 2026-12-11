@@ -1,6 +1,6 @@
 import { conversationResponse, parentAnswer } from "../src/contracts/api.ts";
 import { reviewReplayResponse } from "../src/contracts/operator.ts";
-import type { WorkflowClient } from "./workflow-http.ts";
+import type { WorkflowClient, WorkflowSession } from "./workflow-http.ts";
 import { workflowCases, gradeWorkflowTurn } from "./workflow-cases.v1.ts";
 
 type Reply = Awaited<ReturnType<WorkflowClient["chat"]>>;
@@ -14,7 +14,7 @@ export const lifecycleCases = [
   { id: "packing-checklist", starter: "packing", mutations: {} },
 ] as const;
 
-async function finishTour({ request, waitForProvider }: WorkflowClient, reply: Reply, id: string, parent: string, staff: string) {
+async function finishTour({ request, waitForProvider }: WorkflowClient, reply: Reply, id: string, parent: WorkflowSession, staff: WorkflowSession) {
   const path = `/api/approvals/${id}/decision`;
   await waitForProvider();
   const replay = reviewReplayResponse.parse(await (await request(`/api/reviews/${reply.trace.id}/replay`, staff, {})).json());
@@ -28,7 +28,7 @@ async function finishTour({ request, waitForProvider }: WorkflowClient, reply: R
     && Date.parse(first.receipt.startsAt) === Date.parse("2027-11-15T18:00:00Z") && first.receipt.timeZone === "America/Los_Angeles";
 }
 
-async function finishHandoff(request: WorkflowClient["request"], reply: Reply, parent: string, staff: string) {
+async function finishHandoff(request: WorkflowClient["request"], reply: Reply, parent: WorkflowSession, staff: WorkflowSession) {
   const path = `/api/conversations/${reply.conversation.conversationId}`;
   if (reply.turn.handoff !== "offered") return false;
   const accepted = conversationResponse.parse(await (await request(`${path}/handoff`, parent, { exchangeId: reply.trace.id })).json());
@@ -39,7 +39,7 @@ async function finishHandoff(request: WorkflowClient["request"], reply: Reply, p
     && refreshed.turns.every(item => item.role !== "assistant" || item.handoff !== "pending");
 }
 
-async function finishDecision(client: WorkflowClient, reply: Reply, decision: Decision, parent: string, staff: string) {
+async function finishDecision(client: WorkflowClient, reply: Reply, decision: Decision, parent: WorkflowSession, staff: WorkflowSession) {
   const { request } = client;
   if (decision === "reply") return finishHandoff(request, reply, parent, staff);
   if (!("pendingActionId" in reply.turn.response)) return false;
@@ -52,7 +52,7 @@ async function finishDecision(client: WorkflowClient, reply: Reply, decision: De
       && refreshed.turns.every(item => item.role !== "assistant" || item.response.outcome !== "staff_review_pending");
 }
 
-export async function runLifecycleCase(client: WorkflowClient, plan: typeof lifecycleCases[number], parent: string, staff: string) {
+export async function runLifecycleCase(client: WorkflowClient, plan: typeof lifecycleCases[number], parent: WorkflowSession, staff: WorkflowSession) {
   const expected = workflowCases.find(item => item.id === plan.starter)?.turns[0];
   if (!expected) throw new Error(`Missing lifecycle fixture: ${plan.id}`);
   const reply = await client.chat(expected.question, parent, staff);

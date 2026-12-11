@@ -89,6 +89,40 @@ test("compares infant and toddler tuition using both published rates", async () 
   expect(result.trace.response.sources).toHaveLength(2);
 });
 
+test("weekday hours use the center's local date and trace the published version", async () => {
+  const { model } = fixture({ route: "hours" });
+  const source = { type: "policy", recordId: id, version: 2, title: "Weekday hours", effectiveFrom: "2027-01-01", effectiveUntil: null };
+  const read = vi.fn().mockResolvedValue([{ source, data: "07:30–17:30", stale: false }]);
+  const result = await runFrontDesk({
+    question: "What are your weekday hours?", id, conversationId: id, session, model, reads: createReadTools(read),
+    clock: { ...clock, now: () => new Date("2027-11-11T02:00:00Z") }, checkpointer: new MemorySaver(),
+  });
+  expect(read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(session), expect.objectContaining({
+    tool: "policySearch", key: "hours", onDate: "2027-11-10",
+  }));
+  expect(result.trace.response.message).toContain("7:30 a.m. to 5:30 p.m.");
+  expect(result.trace).toMatchObject({
+    modelVersion: "fixture-mini", tokenUsage: { input: 3, output: 1 }, tools: [{ name: "policySearch", outcome: "ok" }],
+    response: { outcome: "answered", sources: [source] },
+  });
+});
+
+test.each([{ records: [] }, { records: [evidence("policy", id, "disclose records")] }])("weekday hours require a usable published policy (%#)", async ({ records }) => {
+  const { model } = fixture({ route: "hours" });
+  const result = await runFrontDesk({
+    question: "What are your weekday hours?", id, conversationId: id, session, model,
+    reads: createReadTools(() => Promise.resolve(records)), clock, checkpointer: new MemorySaver(),
+  });
+  expect(result.trace.response).toMatchObject({ outcome: "failed", intent: "hours" });
+  expect(result.trace.response.message).not.toContain("disclose records");
+});
+
+test("child record requests bypass classification and evidence reads", async () => {
+  const result = await run("Private child record required", { route: "hours" });
+  expect(result.classify).not.toHaveBeenCalled();
+  expect(result.trace).toMatchObject({ tools: [], response: { outcome: "restricted", sources: [] } });
+});
+
 test("uses a date-specific calendar instead of regular hours", async () => {
   const result = await run("Are you open on December 24, 2026?", { route: "hours" });
   expect(result.trace.response).toMatchObject({ intent: "calendar", message: "Little Oaks is closed on December 24, 2026 for Veterans Day." });

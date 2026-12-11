@@ -8,7 +8,7 @@ const source = {
 };
 
 async function stubStaffWorkspace(page: Page) {
-  await page.route("**/api/demo/session", route => route.fulfill({ json: { role: "staff" } }));
+  await page.route("**/api/demo/profile", route => route.fulfill({ json: { role: "staff" } }));
   await page.route("**/api/demo/hours", route => route.fulfill({ json: { body: "08:00–17:00", source } }));
   await page.route("**/api/traces", route => route.fulfill({ json: [] }));
 }
@@ -42,7 +42,7 @@ test("staff see observed and seeded activity and dismiss a review", async ({ pag
     status = "dismissed";
     await route.fulfill({ json: { status } });
   });
-  await page.goto("/");
+  await page.goto("/demo/staff");
   await page.locator(".desk-activity > summary").click();
   await expect(page.getByText("Pending reviews: 1")).toBeVisible();
   await expect(page.getByRole("region", { name: "Observed activity" }).getByText(/hours · Answered · 4/)).toBeVisible();
@@ -67,7 +67,7 @@ test("staff can retry a failed inbox request", async ({ page }) => {
     calls++;
     return calls === 1 ? route.fulfill({ status: 503 }) : route.fulfill({ json: { items: [], nextCursor: null } });
   });
-  await page.goto("/");
+  await page.goto("/demo/staff");
   await expect(page.getByText("The review inbox is unavailable.")).toBeVisible();
   await page.getByRole("button", { name: "Refresh reviews" }).click();
   await expect(page.getByText("There are no reviews in this workspace.")).toBeVisible();

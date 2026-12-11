@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
-import { provisionWorkspace, resolveSession } from "../../src/adapters/demo-workspaces.ts";
+import { browserSession, profileApi, signIn } from "../support/browser-profiles.ts";
 import { openConversation, recordExchange } from "../../src/adapters/postgres-chat.ts";
 import { saveReplay } from "../../src/adapters/postgres-operator.ts";
 import type { ExecutionTrace } from "../../src/contracts/operator.ts";
@@ -21,19 +21,11 @@ function trace(message: string, tokenUsage: ExecutionTrace["tokenUsage"], source
   };
 }
 
-async function signIn(page: Page, accessCode: string) {
-  const response = await page.request.post("/api/demo/session", { data: { accessCode } });
-  expect(response.status()).toBe(200);
-  await page.goto("/");
-  await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
-}
-
-async function fixture(pool: pg.Pool) {
-  const workspace = await provisionWorkspace(pool);
-  const neighbor = await provisionWorkspace(pool);
-  const parent = await resolveSession(pool, workspace.parent);
-  const staff = await resolveSession(pool, workspace.staff);
-  if (!parent || !staff) throw new Error("Missing synthetic sessions");
+async function fixture(pool: pg.Pool, staffPage: Page, parentPage: Page) {
+  await signIn(staffPage, "staff");
+  await signIn(parentPage, "parent");
+  const parent = await browserSession(pool, parentPage, "parent");
+  const staff = await browserSession(pool, staffPage, "staff");
   const { rows } = await pool.query<{ id: string }>("SELECT hours_policy_id AS id FROM desk_workspaces WHERE (id, center_id) = ($1, $2)",
     [staff.workspaceId, staff.centerId]);
   const recordId = rows[0]?.id;
@@ -55,7 +47,7 @@ async function fixture(pool: pg.Pool) {
     await openConversation(pool, parent, newer, false);
     await recordExchange(pool, parent, newer, { question: `Newer hours question ${String(i + 1)}`, trace: trace("Opening hours are available.", null, source) });
   }
-  return { workspace, neighbor, id, original, positive };
+  return { id, original, positive };
 }
 
 async function openOldest(page: Page) {
@@ -111,9 +103,9 @@ test("staff inspect older turns, rate both ways and follow durable feedback with
   if (!url) throw new Error("Phase 6 requires TEST_DATABASE_URL");
   const pool = new pg.Pool({ connectionString: url });
   const outsider = await browser.newPage();
+  const parent = await page.context().newPage();
   try {
-    const { workspace, neighbor, id, original, positive } = await fixture(pool);
-    await signIn(page, workspace.staff);
+    const { id, original, positive } = await fixture(pool, page, parent);
     await rateOldest(page);
     await page.reload();
     await expect(page.locator(".desk-row").getByText("Response feedback · Pending", { exact: true })).toHaveCount(1);
@@ -123,22 +115,21 @@ test("staff inspect older turns, rate both ways and follow durable feedback with
     await expect(page.getByRole("log").getByText(originalMessage)).toBeVisible();
     const path = `/api/staff/conversations/${id}`;
     const data = { exchangeId: original.id, rating: "needs_improvement", note };
-    expect((await page.request.post(`${path}/ratings`, { data })).status()).toBe(200);
-    expect((await page.request.post(`${path}/ratings`, { data: { ...data, note: "Rewrite the answer." } })).status()).toBe(409);
-    const logged = await (await page.request.get(path)).json() as unknown;
+    expect((await page.request.post(profileApi(page, `${path}/ratings`), { data })).status()).toBe(200);
+    expect((await page.request.post(profileApi(page, `${path}/ratings`), { data: { ...data, note: "Rewrite the answer." } })).status()).toBe(409);
+    const logged = await (await page.request.get(profileApi(page, path))).json() as unknown;
     expect(logged).toMatchObject({ exchanges: [{ trace: original, rating: { note } }, { trace: positive, rating: { rating: "good" } }] });
 
-    await signIn(outsider, workspace.parent);
-    expect((await outsider.request.get("/api/staff/conversations")).status()).toBe(401);
-    expect((await outsider.request.get("/api/staff/responses")).status()).toBe(401);
-    expect((await outsider.request.get(path)).status()).toBe(401);
-    expect((await outsider.request.post(`${path}/ratings`, { data })).status()).toBe(401);
-    await signIn(outsider, neighbor.staff);
-    expect(await (await outsider.request.get("/api/staff/conversations")).json()).toEqual({ items: [], nextCursor: null });
-    expect(await (await outsider.request.get("/api/staff/responses")).json()).toEqual({ items: [], nextCursor: null });
-    expect((await outsider.request.get(path)).status()).toBe(404);
-    expect((await outsider.request.post(`${path}/ratings`, { data })).status()).toBe(404);
+    expect((await parent.request.get(profileApi(parent, "/api/staff/conversations"))).status()).toBe(401);
+    expect((await parent.request.get(profileApi(parent, "/api/staff/responses"))).status()).toBe(401);
+    expect((await parent.request.get(profileApi(parent, path))).status()).toBe(401);
+    expect((await parent.request.post(profileApi(parent, `${path}/ratings`), { data })).status()).toBe(401);
+    await signIn(outsider, "staff");
+    expect(await (await outsider.request.get(profileApi(outsider, "/api/staff/conversations"))).json()).toEqual({ items: [], nextCursor: null });
+    expect(await (await outsider.request.get(profileApi(outsider, "/api/staff/responses"))).json()).toEqual({ items: [], nextCursor: null });
+    expect((await outsider.request.get(profileApi(outsider, path))).status()).toBe(404);
+    expect((await outsider.request.post(profileApi(outsider, `${path}/ratings`), { data })).status()).toBe(404);
   } finally {
-    await Promise.all([outsider.close(), pool.end()]);
+    await Promise.all([outsider.close(), parent.close(), pool.end()]);
   }
 });

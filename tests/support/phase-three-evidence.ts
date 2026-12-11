@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { Database } from "../../src/adapters/demo-workspaces.ts";
 import type { DemoSession } from "../../src/domain/demo-session.ts";
 
-function centerDay(timeZone: string, daysAhead = 0) {
+function centerDay(timeZone: string, now: number, daysAhead = 0) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
-    .format(new Date(Date.now() + daysAhead * 86_400_000));
+    .format(new Date(now + daysAhead * 86_400_000));
 }
 
-export async function addUpcomingTour(db: Database, session: DemoSession) {
-  const day = centerDay(session.timezone, 2);
+export async function addUpcomingTour(db: Database, session: DemoSession, now = Date.now()) {
+  const day = centerDay(session.timezone, now, 2);
   const slotId = randomUUID();
   const startsAt = `${day}T20:00:00Z`;
   await db.query(`INSERT INTO desk_operational_evidence
@@ -18,8 +18,8 @@ export async function addUpcomingTour(db: Database, session: DemoSession) {
   return { day, slotId, startsAt };
 }
 
-export async function publishBrowserEvidence(db: Database, session: DemoSession) {
-  const day = centerDay(session.timezone);
+export async function publishBrowserEvidence(db: Database, session: DemoSession, now: number) {
+  const day = centerDay(session.timezone, now);
   await db.query(`WITH fixtures(kind, lookup_key, title, data) AS (VALUES
     ('calendar', $3::text, 'Fixture calendar', jsonb_build_object('status', 'open',
       'opensAt', $3 || 'T15:30:00Z', 'closesAt', ($3::date + 1)::text || 'T01:30:00Z')),

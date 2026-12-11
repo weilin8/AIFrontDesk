@@ -1,6 +1,6 @@
 # UX mockups
 
-These static HTML/CSS mockups capture the original pre-Phase 1 proposal. The [current UX design](../../docs/HLD.md#planned-ux) and [delivery plan](../../docs/engineering/DELIVERY-PLAN.md#subsequent-phases) specify conversational parent replies with staff-only source detail and three staff pages. Keep these mockups as historical design references outside the app.
+These static HTML/CSS mockups capture the original pre-Phase 1 proposal. The [current UX design](../../docs/HLD.md#current-api-and-ui-surfaces) and [delivery plan](../../docs/engineering/DELIVERY-PLAN.md#implementation-baseline) specify conversational parent replies with staff-only source detail and three staff pages. Keep these mockups as historical design references outside the app.
 
 Open `index.html` in a browser (`open design/mockups/index.html`). No build step or dependencies.
 

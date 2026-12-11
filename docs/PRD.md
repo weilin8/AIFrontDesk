@@ -1,6 +1,6 @@
 # PRD — AI Front Desk POC
 
-Status: proposed v0.2 | December 9, 2026 | Audience: product, engineering, POC reviewers
+Status: proposed v0.2 | December 10, 2026 | Audience: product, engineering, POC reviewers
 
 ## Problem and opportunity
 
@@ -48,7 +48,7 @@ P0 is required for the demo. P1 is optional. Sequence textual knowledge editing 
 ## Golden demo journeys
 
 1. Ask about next Veterans Day, then infant tuition; verify the exact date and rate in chat and the matching source versions in the staff log. Seed calendar covers a documented demo date range; do not treat absence of a closure row as proof of opening unless coverage is explicit.
-2. Ask for backup lunch today; retrieve policy, calendar and menu. Verify the cited evidence in the staff log. If a parent asks whether an allergen is safe, do not certify safety.
+2. Ask for backup lunch today; retrieve policy, calendar and menu. Verify the cited evidence in the staff log. If the parent forgot a lunchbox, offer to check with the classroom. After the parent accepts, staff can confirm in the same thread that a meal was set aside. Only the staff reply confirms the arrangement. If a parent asks whether an allergen is safe, do not certify safety.
 3. Ask about tuition ambiguously; clarify age/program before answering.
 4. Ask for an illness exception; immediate policy-safe answer/acknowledgment, staff review, restart/resume, final safe response or rejection.
 5. Request a tour; select slot, confirm, book once, show receipt; retry cannot double book.
