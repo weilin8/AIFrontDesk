@@ -1,3 +1,4 @@
+import { staffReplies, staffReplyAllowed, type StaffFollowUp, type StaffReply } from "../contracts/handoff.ts";
 import { canAskStaff } from "../application/staff-handoff.ts";
 import { traceResponse } from "../contracts/operator.ts";
 import type { DemoSession } from "../domain/demo-session.ts";
@@ -30,12 +31,16 @@ export async function requestStaff(
   return "saved";
 }
 
-export async function replyToHandoff(db: Database, session: DemoSession, id: string, message: string, now: Date) {
-  const { rows } = await db.query<{ reply_message: string | null; staff_id: string | null }>(`
-    SELECT reply_message, staff_id FROM desk_staff_handoffs WHERE (workspace_id, center_id, exchange_id) = ($1, $2, $3)`,
+export async function replyToHandoff(db: Database, session: DemoSession, id: string, reply: StaffReply, now: Date) {
+  const { rows } = await db.query<{ reply_message: string | null; staff_id: string | null; follow_up: StaffFollowUp | null }>(`
+    SELECT h.reply_message, h.staff_id, e.trace->'response'->>'staffFollowUp' AS follow_up FROM desk_staff_handoffs h
+    JOIN desk_exchanges e ON (e.workspace_id, e.center_id, e.id) = (h.workspace_id, h.center_id, h.exchange_id)
+    WHERE (h.workspace_id, h.center_id, h.exchange_id) = ($1, $2, $3)`,
   [session.workspaceId, session.centerId, id]);
   const row = rows[0];
   if (!row) return "missing";
+  if ("reply" in reply && !staffReplyAllowed(reply.reply, row.follow_up ?? undefined)) return "conflict";
+  const message = "message" in reply ? reply.message : staffReplies[reply.reply];
   if (row.reply_message === message && row.staff_id === session.actorId) return "saved";
   const saved = await db.query(`UPDATE desk_staff_handoffs SET replied_at = clock_timestamp(), reply_message = $5, staff_id = $4
     WHERE (workspace_id, center_id, exchange_id) = ($1, $2, $3)

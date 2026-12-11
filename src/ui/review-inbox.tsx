@@ -1,5 +1,6 @@
 "use client";
 
+import { deskFetch } from "./desk-fetch.ts";
 import { useEffect, useState } from "react";
 import { reviewDetail, reviewsResponse } from "../contracts/operator.ts";
 import { ReviewCase, type ReviewDetail } from "./review-case.tsx";
@@ -12,13 +13,13 @@ async function fetchPage(filter: Filter, cursor?: string) {
   const query = new URLSearchParams();
   if (filter === "pending") query.set("status", filter);
   if (cursor) query.set("cursor", cursor);
-  const response = await fetch(`/api/reviews?${query.toString()}`);
+  const response = await deskFetch(`/api/reviews?${query.toString()}`);
   if (!response.ok) throw new Error("Reviews request failed");
   return reviewsResponse.parse(await response.json());
 }
 
 async function fetchDetail(id: string) {
-  const response = await fetch(`/api/reviews/${id}`);
+  const response = await deskFetch(`/api/reviews/${id}`);
   if (!response.ok) throw new Error("Review detail request failed");
   return reviewDetail.parse(await response.json());
 }
@@ -113,7 +114,7 @@ export function ReviewInbox({ openKnowledge, firstReview }: { openKnowledge: () 
       {page?.items.map(item => <article className="review-case" key={item.id}>
         <button className="desk-row" aria-pressed={selected?.item.id === item.id} disabled={busy} onClick={() => { void open(item.id); }}>
           <span className="desk-row-meta"><span className="badge" data-urgent={item.familyWaiting}>
-            {readableLabel(item.reason)} · {readableLabel(item.status)}</span>
+            {item.timeSensitive ? "Time-sensitive family request" : readableLabel(item.reason)} · {readableLabel(item.status)}</span>
             <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString()}>{receivedAge(item.createdAt)}</time>
           </span>
           {item.question && <strong>{item.question}</strong>}

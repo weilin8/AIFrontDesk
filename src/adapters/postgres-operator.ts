@@ -42,6 +42,7 @@ interface ReviewRow {
   staff_id: string | null;
   question?: string;
   familyWaiting?: boolean;
+  timeSensitive?: boolean;
 }
 
 const reviewColumns = 'id, reason, sources, status, created_at AS "createdAt", note, rated_at, staff_id';
@@ -49,7 +50,7 @@ const reviewColumns = 'id, reason, sources, status, created_at AS "createdAt", n
 function reviewView(row: ReviewRow) {
   const { id, reason, sources, status, createdAt, note, rated_at, staff_id } = row;
   const feedback = rated_at ? { rating: "needs_improvement", note, ratedAt: rated_at.toISOString(), staffId: staff_id } : undefined;
-  return reviewItem.parse({ id, traceId: id, reason, sources, status, createdAt: createdAt.toISOString(), feedback, question: row.question, familyWaiting: row.familyWaiting });
+  return reviewItem.parse({ id, traceId: id, reason, sources, status, createdAt: createdAt.toISOString(), feedback, question: row.question, familyWaiting: row.familyWaiting, timeSensitive: row.timeSensitive });
 }
 
 const pageSize = 20;
@@ -59,11 +60,15 @@ export async function reviewQueue(client: Database, session: DemoSession, query:
   const { rows } = await client.query<ReviewRow>(`
     WITH queue AS (
       SELECT ${reviewColumns}, e.question, waiting.active AS "familyWaiting",
-        CASE WHEN waiting.active THEN 0 ELSE 1 END AS priority,
+        waiting.active AND e.time_sensitive AS "timeSensitive",
+        CASE WHEN waiting.active AND e.time_sensitive THEN 0 WHEN waiting.active THEN 1 ELSE 2 END AS priority,
         CASE WHEN waiting.active THEN extract(epoch FROM h.requested_at)
           ELSE -scoped.sequence END AS ordering, scoped.sequence
       FROM (${reviewScope}) scoped
-      JOIN LATERAL (SELECT question FROM desk_exchanges WHERE (workspace_id, center_id, id) = ($1, $2, scoped.id)) e ON true
+      JOIN LATERAL (
+        SELECT question, (trace->'response') ? 'staffFollowUp' AS time_sensitive
+        FROM desk_exchanges WHERE (workspace_id, center_id, id) = ($1, $2, scoped.id)
+      ) e ON true
       LEFT JOIN LATERAL (
         SELECT requested_at, expires_at, closed_at, replied_at FROM desk_staff_handoffs
         WHERE (workspace_id, center_id, exchange_id) = ($1, $2, scoped.id)

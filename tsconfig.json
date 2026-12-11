@@ -33,7 +33,9 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     ".context/local-demo-next/types/**/*.ts",
-    ".context/local-demo-next/dev/types/**/*.ts"
+    ".context/local-demo-next/dev/types/**/*.ts",
+    ".context/local-demo-test-next/types/**/*.ts",
+    ".context/local-demo-test-next/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

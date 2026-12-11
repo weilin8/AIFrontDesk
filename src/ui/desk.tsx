@@ -1,12 +1,14 @@
 "use client";
 
+import { deskFetch } from "./desk-fetch.ts";
 import { useEffect, useState, type SubmitEvent } from "react";
+import type { DemoProfile } from "../contracts/demo-profile.ts";
 import { demoSessionView } from "../contracts/api.ts";
 import { Chat } from "./parent-chat.tsx";
 import { StaffDesk } from "./staff-desk.tsx";
 
 async function session(request?: RequestInit, path = "/api/demo/session") {
-  const response = await fetch(path, request);
+  const response = await deskFetch(path, request);
   const data: unknown = response.ok ? await response.json() : null;
   return demoSessionView.safeParse(data).data?.role ?? null;
 }
@@ -40,73 +42,76 @@ function SignIn({ onSignedIn }: { onSignedIn: (role: "parent" | "staff") => void
   </form>;
 }
 
-function ProfilePicker({ choose, busy, error }: {
-  choose: (role: "parent" | "staff") => Promise<void>;
-  busy: boolean;
-  error: string;
-}) {
+function ProfilePicker() {
   return <section className="card">
     <h2>Choose a demo profile</h2>
     <div className="times">
-      <button disabled={busy} onClick={() => { void choose("parent"); }}>Parent</button>
-      <button disabled={busy} onClick={() => { void choose("staff"); }}>Staff</button>
+      <a className="profile-link" href="/demo/parent">Parent · Maya Chen (Leo’s mom)</a>
+      <a className="profile-link" href="/demo/staff">Staff · Nora</a>
     </div>
-    {busy && <p role="status">Opening workspace…</p>}
-    {error && <p role="alert">{error}</p>}
   </section>;
 }
 
-export function Desk({ profilePicker }: { profilePicker: boolean }) {
-  const [role, setRole] = useState<"parent" | "staff" | null>(null);
+async function openProfile(profile: DemoProfile) {
+  const path = "/api/demo/profile";
+  const select = async () => await session(undefined, path) ?? session({
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: profile }),
+  }, path);
+  return navigator.locks.request("desk-demo-profile", select);
+}
+
+function Welcome({ children }: { children: React.ReactNode }) {
+  return <div className="welcome">
+    <header className="masthead"><p>Little Oaks Preschool</p><h1>AI Front Desk</h1></header>
+    {children}
+  </div>;
+}
+
+export function Desk({ profilePicker, profileRole }: { profilePicker: boolean; profileRole?: DemoProfile }) {
+  if (profilePicker && !profileRole) return <Welcome><ProfilePicker /></Welcome>;
+  return <SignedInDesk profileRole={profileRole} />;
+}
+
+function SignedInDesk({ profileRole }: { profileRole?: DemoProfile }) {
+  const [role, setRole] = useState<DemoProfile | null>(null);
   const [checked, setChecked] = useState(false);
-  const [choosing, setChoosing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    void session(undefined, profilePicker ? "/api/demo/profile" : "/api/demo/session").then(value => { if (active) setRole(value); }).catch(() => undefined)
+    void (profileRole ? openProfile(profileRole) : session()).then(value => { if (active) setRole(value); }).catch(() => undefined)
       .finally(() => { if (active) setChecked(true); });
     return () => { active = false; };
-  }, [profilePicker]);
-
-  async function choose(profile: "parent" | "staff") {
-    setBusy(true);
-    setError("");
-    try {
-      const selected = await session({
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: profile }),
-      }, "/api/demo/profile");
-      if (!selected) throw new Error("Profile request failed");
-      setRole(selected);
-      setChoosing(false);
-    } catch {
-      setError("The demo workspace could not be opened. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [profileRole]);
 
   async function signOut() {
-    const response = await fetch("/api/demo/session", { method: "DELETE" });
+    const response = await deskFetch("/api/demo/session", { method: "DELETE" });
     if (!response.ok) return;
     sessionStorage.removeItem("desk.conversation");
     setRole(null);
   }
 
   if (!checked) return <p role="status">Opening your workspace…</p>;
-  if (choosing || !role) return <div className="welcome">
-    <header className="masthead"><p>Little Oaks Preschool</p><h1>AI Front Desk</h1></header>
-    {profilePicker ? <ProfilePicker choose={choose} busy={busy} error={error} /> : <SignIn onSignedIn={setRole} />}
-  </div>;
+  if (!role) return <Welcome>{profileRole
+    ? <section className="card"><p role="alert">The demo profile could not be opened.</p><a href="/">Choose a demo profile</a></section>
+    : <SignIn onSignedIn={setRole} />}</Welcome>;
   return <div className={role === "staff" ? "staff-workspace" : "parent-workspace"}>
     <nav className="workspace-bar" aria-label="Workspace">
       <div className="workspace-brand"><span className="brand-mark" aria-hidden="true">✿</span>
         <div><strong>Little Oaks</strong><small>{role === "staff" ? "Staff desk" : "Preschool demo"}</small></div>
       </div>
-      {profilePicker
-        ? <button className="quiet" onClick={() => { setChoosing(true); }}>Switch profile</button>
+      {profileRole
+        ? <ProfileNavigation role={role} />
         : <button className="quiet" onClick={() => { void signOut(); }}>Sign out</button>}
     </nav>
     {role === "staff" ? <StaffDesk /> : <Chat />}
+  </div>;
+}
+
+function ProfileNavigation({ role }: { role: DemoProfile }) {
+  const parent = role === "parent";
+  return <div className="times">
+    <a href="/">Switch profile</a>
+    <a href={parent ? "/demo/staff" : "/demo/parent"} target="_blank" rel="noopener">
+      {parent ? "Open Staff window" : "Open Parent window"}
+    </a>
   </div>;
 }

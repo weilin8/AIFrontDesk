@@ -1,3 +1,4 @@
+import { deskFetch } from "./desk-fetch.ts";
 import { useEffect, useState } from "react";
 import { knowledgeCatalog, knowledgeDetail, type KnowledgeDetail, type KnowledgeSummary } from "../contracts/knowledge.ts";
 import { KnowledgeEditor } from "./knowledge-editor.tsx";
@@ -45,7 +46,7 @@ function KnowledgeHistory({ detail }: { detail: KnowledgeDetail }) {
 }
 
 async function fetchKnowledge(id: string) {
-  const result = await fetch(`/api/knowledge/records/${id}`);
+  const result = await deskFetch(`/api/knowledge/records/${id}`);
   if (!result.ok) throw new Error("Record unavailable");
   return knowledgeDetail.parse(await result.json());
 }
@@ -62,7 +63,7 @@ function useKnowledge(firstRecord: string | null) {
 
   useEffect(() => {
     let current = true;
-    void fetch("/api/knowledge").then(async response => {
+    void deskFetch("/api/knowledge").then(async response => {
       if (!response.ok) throw new Error("Catalog unavailable");
       const items = knowledgeCatalog.parse(await response.json());
       if (current) setCatalog(items);

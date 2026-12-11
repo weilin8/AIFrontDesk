@@ -13,6 +13,7 @@ export const reviewItem = z.strictObject({
   feedback: negativeRating.optional(),
   question: z.string().min(1).max(2000).optional(),
   familyWaiting: z.boolean().optional(),
+  timeSensitive: z.boolean().optional(),
 });
 
 export const reviewsResponse = z.strictObject({

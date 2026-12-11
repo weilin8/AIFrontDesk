@@ -6,7 +6,7 @@ Status proposed · December 9, 2026 · implementation baseline `f2f3271`
 
 This document, the [PRD](../PRD.md) and the [HLD](../HLD.md) specify the next delivery sequence. This review owns planning and UX documentation. Product code, accepted ADRs, thresholds, deployment and historical phase notes are outside this change. Existing static mockups are historical references.
 
-ADR-0001 through ADR-0008 are accepted. This plan covers P-01–P-07, O-01–O-04, O-07 and E-01–E-03. O-05 and O-06 remain optional. The requested parent UI supersedes the original expandable-citation requirement in P-02. The PRD now places evidence in staff views and retains the provenance required by ADR-0002, ADR-0004 and ADR-0006. No unresolved PRD/ADR conflict was identified. The hosted runtime and the exact-SHA production-workflow live evaluation remain open verification obligations. Real staffing coverage and response SLAs are outside the synthetic POC.
+ADR-0001 through ADR-0007 and ADR-0009 are accepted. This plan covers P-01–P-07, O-01–O-04, O-07 and E-01–E-03. O-05 and O-06 remain optional. The requested parent UI supersedes the original expandable-citation requirement in P-02. The PRD now places evidence in staff views and retains the provenance required by ADR-0002, ADR-0004 and ADR-0006. No unresolved PRD/ADR conflict was identified. The hosted runtime and the exact-SHA production-workflow live evaluation remain open verification obligations. Real staffing coverage and response SLAs are outside the synthetic POC.
 
 ## Implementation baseline
 
@@ -73,6 +73,6 @@ Representative implementation and verification coverage are in [the live chat ro
 
 ## Handoff and evaluation baseline
 
-Use the [local launcher](PHASE-2.md#local-profile-picker) with synthetic Postgres. Configure a provider for live answers and choose a demo clock within the seeded effective dates. Preserve hosted access-code sign-in.
+Use the [local launcher](PHASE-2.md#local-profile-picker) with synthetic Postgres. Configure a provider for live answers and choose a demo clock within the seeded effective dates. Use the profile picker on the protected preview under ADR-0009. Standard hosting uses access-code sign-in.
 
 The 60 synthetic cases cover 15 direct facts, 10 multi-source, 5 ambiguous or multi-turn, 10 sensitive, 10 missing or conflicting, and 10 actions or adversarial prompts. Version fixtures with the fixed clock, expected outcomes, source versions, expected facts, prohibited claims/actions and mutation counts. Report denominators, per-category results, requested and observed model, prompt versions, usage, latency and cost. Apply [the quality gates](QUALITY-GATES.md) to each change. Handoffs record the commit, decisions, owned paths, actual commands and results, and open issues.

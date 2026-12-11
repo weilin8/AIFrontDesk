@@ -61,6 +61,8 @@ test("grounded backup lunch, calendar and tuition answers cite evidence and clar
     await expect(parent.getByText("Little Oaks is closed on November 11, 2027 for Veterans Day.")).toBeVisible();
     await ask(parent, "How much is tuition?");
     await expect(parent.getByText("Which program do you mean: infant, toddler, or preschool?")).toBeVisible();
+    await ask(parent, "Okay, thanks!");
+    await expect(parent.getByText("You’re welcome!")).toBeVisible();
     await ask(parent, "How about infant?");
     await expect(parent.getByText("Published infant tuition is $1,850 per month.")).toBeVisible();
     await parent.reload();

@@ -44,6 +44,7 @@ export async function recordExchange(db: Database, session: DemoSession, convers
 export async function latestIntent(db: Database, session: DemoSession, id: string) {
   const { rows } = await db.query<{ intent: string }>(`SELECT trace->'response'->>'intent' AS intent
     FROM desk_exchanges WHERE (workspace_id, center_id, conversation_id, actor_id) = ($1, $2, $3, $4)
+      AND trace->'response'->>'outcome' <> 'acknowledged'
     ORDER BY sequence DESC LIMIT 1`, scope(session, id));
   return rows[0]?.intent;
 }
@@ -99,9 +100,10 @@ function transcript(rows: TranscriptRow[], id: string, desk: DeskAvailability): 
     const replaced = original.outcome === "confirmation_required" && exchangeId !== latestTour;
     const response = displayedAnswer(row, original, desk.now, replaced);
     const handoff = projectedHandoff(original, handoffFromRow(row), desk.accepting, Boolean(row.disposition), desk.now);
+    const staffFollowUp = handoff && "staffFollowUp" in original ? original.staffFollowUp : undefined;
     const at = row.createdAt.getTime();
     entries.push({ at, turn: { role: "parent", exchangeId, message: row.question } });
-    entries.push({ at, turn: { role: "assistant", exchangeId, response, handoff } });
+    entries.push({ at, turn: { role: "assistant", exchangeId, response, handoff, staffFollowUp } });
     latestResponse = response;
     if (original.outcome === "staff_review_pending" && row.resultAt) {
       const result = agentResponse.parse(row.result);

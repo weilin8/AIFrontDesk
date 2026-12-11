@@ -8,7 +8,7 @@ let database: ReturnType<typeof deskDatabase> | undefined;
 export function db() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("Database configuration missing");
-  database ??= deskDatabase(url);
+  database ??= deskDatabase(url, process.env.DATABASE_CA_CERT);
   return database;
 }
 

@@ -1,9 +1,9 @@
 # ADR-0008: Code-free profile selection for the local demo
 
-Status: Accepted
+Status: Superseded
 Date: 2026-12-09
 Supersedes: None
-Superseded by: None
+Superseded by: ADR-0009
 
 ## Context
 

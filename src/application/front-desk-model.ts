@@ -20,5 +20,5 @@ export interface FrontDeskModel {
   answerHandbook?(question: string, evidence: { id: string; body: string }[]): Promise<{ answer: string; citations: string[]; supported: boolean; tokenUsage?: ExecutionTrace["tokenUsage"] }>;
 }
 
-export const frontDeskPromptVersion = "front-desk-route-v1";
-export const frontDeskGraphVersion = "front-desk-phase-5-v1";
+export const frontDeskPromptVersion = "front-desk-route-v2";
+export const frontDeskGraphVersion = "front-desk-phase-5-v3";

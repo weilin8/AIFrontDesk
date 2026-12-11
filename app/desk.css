@@ -164,3 +164,5 @@ button.quiet:hover { background: var(--surface); }
   .mobile-back { display: inline-flex; align-items: center; }
   .version-comparison { grid-template-columns: 1fr; }
 }
+
+.profile-link { display: inline-block; padding: .65rem .9rem; border-radius: .55rem; background: var(--green); color: white; }

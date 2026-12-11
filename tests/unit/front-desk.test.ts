@@ -282,3 +282,45 @@ test("an informational tour policy answer uses published evidence without offeri
   const oversized = createReadTools(() => Promise.resolve([{ ...current, data: "x".repeat(2001) }]));
   expect((await execute(oversized)).trace.response).toMatchObject({ outcome: "failed", reasonCode: "tour_policy_invalid" });
 });
+
+test.each([
+  ["I just found my son’s lunchbox in the car. Is there a backup lunch today, or do I need to come back before lunch?", "backup_lunch", "lunch"],
+  ["My daughter’s blanket is still by the front door. She uses it to settle down. What time does preschool rest start, and can I drop it off on my lunch break?", "hours", "rest"],
+  ["What’s the backup lunch menu today?", "backup_lunch", undefined],
+] as const)("detects when the parent needs a classroom check in %s", async (question, route, staffFollowUp) => {
+  const { model } = fixture({ route });
+  const chapters = Array.from({ length: 7 }, () => evidence("policy", id, "Preschool rest starts at 1:00 p.m. Pacific."));
+  model.answerHandbook = () => Promise.resolve({ answer: "Preschool rest starts at 1:00 p.m. Pacific.", citations: [id], supported: true });
+  const reads = createReadTools((_context, selection) => {
+    if (selection.tool === "handbook") return Promise.resolve(chapters);
+    if (selection.tool === "policySearch") return Promise.resolve([evidence("policy", id, "Backup lunch is available on open days for $5.00 per meal.")]);
+    if (selection.tool === "calendar") return Promise.resolve([evidence("calendar", id, { status: "open", opensAt: "2027-11-10T15:30:00Z", closesAt: "2027-11-11T01:30:00Z" })]);
+    return Promise.resolve([evidence("menu", id, { items: ["pasta"] })]);
+  });
+  const result = await runFrontDesk({ question, id, conversationId: id, session, model, reads, clock, checkpointer: new MemorySaver() });
+  expect(result.trace.response.outcome).toBe("answered");
+  expect("staffFollowUp" in result.trace.response ? result.trace.response.staffFollowUp : undefined).toBe(staffFollowUp);
+  expect(result.approval).toBeUndefined();
+});
+
+test.each([
+  ["Thank you", "You’re welcome!"],
+  ["Okay, thanks for letting me know!", "You’re welcome!"],
+  ["Thanks so much 😊", "You’re welcome!"],
+  ["Got it.", "Got it."],
+  ["Sounds good!", "Got it."],
+  ["👍", "Got it."],
+] as const)("responds conversationally to %s without opening another request", async (question, message) => {
+  const result = await run(question, { route: "unsupported" });
+  expect(result.trace.response).toMatchObject({ outcome: "acknowledged", message, sources: [] });
+  expect(result.trace).toMatchObject({ modelVersion: "not_invoked", tokenUsage: null, tools: [] });
+  expect(result.classify).not.toHaveBeenCalled();
+  expect(result.approval).toBeUndefined();
+});
+
+test("thanks with a new question or a safety concern still routes the request", async () => {
+  const tuition = await run("Thanks! How much is infant tuition?", { route: "tuition" });
+  expect(tuition.trace.response).toMatchObject({ outcome: "answered", intent: "tuition" });
+  const urgent = await run("Thank you. My child is not breathing.", { route: "unsupported" });
+  expect(urgent.trace.response.outcome).toBe("urgent");
+});

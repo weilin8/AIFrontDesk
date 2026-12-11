@@ -1,5 +1,6 @@
 "use client";
 
+import { deskFetch } from "./desk-fetch.ts";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { conversationResponse, type Conversation } from "../contracts/api.ts";
 import { ChatHistory } from "./chat-history.tsx";
@@ -15,7 +16,7 @@ function useSavedConversation() {
     async function load() {
       const id = sessionStorage.getItem("desk.conversation");
       if (id) {
-        const response = await fetch(`/api/conversations/${encodeURIComponent(id)}`, { signal: controller.signal });
+        const response = await deskFetch(`/api/conversations/${encodeURIComponent(id)}`, { signal: controller.signal });
         controller.signal.throwIfAborted();
         if (response.status === 404) {
           sessionStorage.removeItem("desk.conversation");
@@ -43,7 +44,7 @@ function useSavedConversation() {
 }
 
 async function post(path: string, payload: unknown) {
-  return fetch(path, {
+  return deskFetch(path, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
   });
 }
@@ -112,7 +113,7 @@ function usePendingUpdates(conversation: Conversation | null, setConversation: (
     async function refresh(conversationId: string) {
       if (document.hidden) return;
       try {
-        const response = await fetch(`/api/conversations/${conversationId}`, { signal: controller.signal });
+        const response = await deskFetch(`/api/conversations/${conversationId}`, { signal: controller.signal });
         if (response.ok) {
           const next = conversationResponse.parse(await response.json());
           if (!controller.signal.aborted) setConversation(next);

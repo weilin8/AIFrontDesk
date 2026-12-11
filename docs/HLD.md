@@ -4,7 +4,7 @@ Status: proposed v0.2 | December 9, 2026 | Implemented baseline `f2f3271`
 
 ## Drivers
 
-PRD G1–G4 guide a grounded front desk, durable human decisions, operator-owned knowledge, and future Brightwheel integration. ADR-0001 through ADR-0008 govern implementation. The [delivery plan](engineering/DELIVERY-PLAN.md) maps the checked-out workflows to the next UX phases.
+PRD G1–G4 guide a grounded front desk, durable human decisions, operator-owned knowledge, and future Brightwheel integration. ADR-0001 through ADR-0007 and ADR-0009 govern implementation. The [delivery plan](engineering/DELIVERY-PLAN.md) maps the checked-out workflows to the next UX phases.
 
 ## Implemented architecture
 
@@ -27,7 +27,7 @@ flowchart TD
 
 Next.js and React share a strict TypeScript codebase. Zod validates boundary contracts. The route-handler composition root wires PostgreSQL, the OpenAI-compatible adapter and LangGraph's Postgres checkpointer into application functions. The runtime supports direct OpenAI and Vercel AI Gateway via server environment configuration. Versions are pinned in the lockfile and the local and CI Node patch is pinned in `.nvmrc`. The approved hosting candidate is still Vercel Node with managed PostgreSQL. Managed connection, request duration and separate-invocation checkpoint behavior need preview evidence.
 
-Domain code is framework-independent. Application code owns workflow rules and depends on typed contracts and ports. Workflow composes those rules, infrastructure implements the ports, and UI calls public APIs. The server derives workspace, center, actor and role from its session. The code-free picker provisions synthetic actors through the dedicated loopback launcher under ADR-0008. Hosted sign-in uses scoped access codes.
+Domain code is framework-independent. Application code owns workflow rules and depends on typed contracts and ports. Workflow composes those rules, infrastructure implements the ports, and UI calls public APIs. The server derives workspace, center, actor and role from its session. Under ADR-0009, the code-free picker provisions synthetic actors through the loopback launcher and an explicitly configured protected preview. Parent and Staff use scoped cookies in separate URL namespaces. Standard hosted sign-in uses scoped access codes.
 
 ## Implemented workflow
 
