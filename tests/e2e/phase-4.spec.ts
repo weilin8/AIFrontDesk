@@ -203,6 +203,7 @@ test("a separate server restores accepted handoffs and gives direct contact when
 
 test("parent availability follows the active staff app and permits a message while away", async ({ page }) => {
   await withWorkspace(page, async ({ staff, pool }) => {
+    await staff.clock.install();
     await expect(page.getByText("Staff away", { exact: true })).toBeVisible();
     await signIn(staff, "staff");
     await expect(page.getByText("Staff online", { exact: true })).toBeVisible();
@@ -219,11 +220,20 @@ test("parent availability follows the active staff app and permits a message whi
     await staff.getByLabel("Demo availability").selectOption("online");
     await setStaffVisibility(staff, false);
     await expect(page.getByText("Staff online", { exact: true })).toBeVisible();
+    const pausedAt = await staff.evaluate(() => Date.now() + 60_000);
+    await staff.clock.pauseAt(pausedAt);
     await setStaffVisibility(staff, true);
+    const automatic = staff.waitForResponse(response => response.url().endsWith("/api/office-presence") &&
+      response.request().method() === "POST" &&
+      (response.request().postDataJSON() as { mode?: string }).mode === "automatic");
     await staff.getByLabel("Demo availability").selectOption("automatic");
+    const restored = await automatic;
+    expect(restored.status()).toBe(200);
+    expect(await restored.json()).toEqual({ status: "online", mode: "automatic" });
     await expect(staff.getByText("Staff online", { exact: true })).toBeVisible();
-    await pool.query(`UPDATE desk_staff_presence SET refreshed_at = clock_timestamp() - interval '1 minute'
+    const expired = await pool.query(`UPDATE desk_staff_presence SET refreshed_at = clock_timestamp() - interval '1 minute'
       WHERE workspace_id = (SELECT workspace_id FROM desk_staff_handoffs WHERE exchange_id = $1)`, [exchangeId]);
+    expect(expired.rowCount).toBe(1);
     expect(await (await page.request.get(profileApi(page, "/api/office-presence"))).json()).toEqual({ status: "away" });
   });
 });
