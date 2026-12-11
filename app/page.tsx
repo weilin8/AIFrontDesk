@@ -5,5 +5,5 @@ import "./desk.css";
 
 export default async function Home() {
   const host = (await headers()).get("host") ?? "";
-  return <main><DemoEntry available={Boolean(await profileDemo(host))} /></main>;
+  return <main><DemoEntry available={Boolean(profileDemo(host))} /></main>;
 }

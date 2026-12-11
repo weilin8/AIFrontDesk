@@ -1,9 +1,9 @@
 # ADR-0010: Profile-only sign-in for the protected synthetic demo
 
-Status: Accepted
+Status: Superseded
 Date: 2026-12-10
 Supersedes: ADR-0009
-Superseded by: None
+Superseded by: ADR-0011
 
 ## Context
 

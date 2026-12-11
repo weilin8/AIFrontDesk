@@ -47,7 +47,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Deploy and verify Preview protection
+      - name: Deploy and verify public Preview
         if: steps.current.outputs.deploy == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -67,26 +67,18 @@ jobs:
             exit 1
           fi
 
-          protection="$(npx --yes vercel@69.0.0 api "/v9/projects/$VERCEL_PROJECT_ID" \
-            --token "$VERCEL_TOKEN" -q "teamId=$VERCEL_ORG_ID" | jq -er '.ssoProtection.deploymentType')"
-          case "$protection" in
-            all|preview|prod_deployment_urls_and_all_previews|all_except_custom_domains) ;;
-            *) echo "::error::The Vercel project must protect Preview deployments with Vercel Authentication."; exit 1 ;;
-          esac
-
-          verify_protected() {
-            local challenge status redirect
-            challenge="$(curl --silent --show-error --max-time 30 -o /dev/null -w '%{http_code} %{redirect_url}' "$1/api/health")"
-            read -r status redirect <<< "$challenge"
-            if [[ "$status" != 401 && "$status" != 403 ]] &&
-               [[ "$status" != 302 || "$redirect" != 'https://vercel.com/sso-api?'* ]]; then
-              echo "::error::The Preview URL did not challenge an unauthenticated request."
+          verify_public_preview() {
+            local origin="$1" page health
+            page="$(curl --fail --silent --show-error --max-time 30 "$origin/")"
+            health="$(curl --fail --silent --show-error --max-time 30 "$origin/api/health")"
+            if ! grep -Fq 'Choose a demo profile' <<< "$page" ||
+               ! jq -e '.status == "ok"' <<< "$health" > /dev/null; then
+              echo "::error::The public Preview did not serve the profile picker and health endpoint at $origin."
               return 1
             fi
           }
 
           alias_url="https://$VERCEL_PREVIEW_ALIAS"
-          verify_protected "$alias_url"
           sha="$(git rev-parse HEAD)"
           run_id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           npx --yes vercel@69.0.0 deploy --yes --environment preview --archive=tgz --force --with-cache \
@@ -100,9 +92,9 @@ jobs:
             exit 1
           fi
 
-          verify_protected "https://$host"
+          verify_public_preview "https://$host"
           npx --yes vercel@69.0.0 alias set "$host" "$VERCEL_PREVIEW_ALIAS" \
             --scope "$VERCEL_TEAM_SLUG" --token "$VERCEL_TOKEN"
-          verify_protected "$alias_url"
+          verify_public_preview "$alias_url"
           printf '### Vercel Preview ready\n\nCommit `%s`\n\n[Open demo](%s)\n\n[Deployment](https://%s)\n' \
             "$sha" "$alias_url" "$host" >> "$GITHUB_STEP_SUMMARY"

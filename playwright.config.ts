@@ -48,7 +48,6 @@ export default defineConfig({
       url: "http://127.0.0.1:4185/api/health",
       reuseExistingServer: false,
       env: {
-        NODE_OPTIONS: "--import=./tests/support/mock-vercel-protection.ts",
         DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
         VERCEL: "1",
         VERCEL_ENV: "preview",

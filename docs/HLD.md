@@ -4,7 +4,7 @@ Implementation baseline `4cb2c4e` · December 10, 2026
 
 ## Drivers
 
-PRD G1–G4 guide a grounded front desk, durable human decisions, operator-owned knowledge, and future Brightwheel integration. ADR-0001 through ADR-0007 and ADR-0010 govern implementation. The [delivery plan](engineering/DELIVERY-PLAN.md) tracks the implemented phases and outstanding release evidence.
+PRD G1–G4 guide a grounded front desk, durable human decisions, operator-owned knowledge, and future Brightwheel integration. ADR-0001 through ADR-0007 and ADR-0011 govern implementation. The [delivery plan](engineering/DELIVERY-PLAN.md) tracks the implemented phases and outstanding release evidence.
 
 ## Implemented architecture
 
@@ -25,9 +25,9 @@ flowchart TD
   S --> DB
 ```
 
-Next.js and React share a strict TypeScript codebase. Zod validates boundary contracts. The route-handler composition root wires PostgreSQL, the OpenAI-compatible adapter and LangGraph's Postgres checkpointer into application functions. The runtime supports direct OpenAI and Vercel AI Gateway via server environment configuration. Versions are pinned in the lockfile and the local and CI Node patch is pinned in `.nvmrc`. The [preview deployment workflow](engineering/PREVIEW-CD.md) deploys verified main commits to Vercel Preview and checks the authentication challenge. Managed connection, request duration and separate-invocation checkpoint behavior need preview evidence.
+Next.js and React share a strict TypeScript codebase. Zod validates boundary contracts. The route-handler composition root wires PostgreSQL, the OpenAI-compatible adapter and LangGraph's Postgres checkpointer into application functions. The runtime supports direct OpenAI and Vercel AI Gateway via server environment configuration. Versions are pinned in the lockfile and the local and CI Node patch is pinned in `.nvmrc`. The [preview deployment workflow](engineering/PREVIEW-CD.md) deploys verified main commits to Vercel Preview and checks that the public picker and health endpoint respond. Managed connection, request duration and separate-invocation checkpoint behavior need preview evidence.
 
-Domain code is framework-independent. Application code owns workflow rules and depends on typed contracts and ports. Workflow composes those rules, infrastructure implements the ports, and UI calls public APIs. The server derives workspace, center, actor and role from its session. Under ADR-0010, the profile picker provisions synthetic actors through the loopback launcher and an explicitly configured, protected Vercel Preview. The stable and generated Preview URLs offer the same picker. A failed hosted protection check makes the demo unavailable. Parent and Staff use scoped cookies in separate URL namespaces.
+Domain code is framework-independent. Application code owns workflow rules and depends on typed contracts and ports. Workflow composes those rules, infrastructure implements the ports, and UI calls public APIs. The server derives workspace, center, actor and role from its session. Under ADR-0011, the profile picker provisions synthetic actors through the loopback launcher and an explicitly configured public Vercel Preview. The stable and generated Preview URLs offer the same picker. The server requires valid Preview configuration, project identity, and an approved origin. Parent and Staff use scoped cookies in separate URL namespaces.
 
 ## Implemented workflow
 

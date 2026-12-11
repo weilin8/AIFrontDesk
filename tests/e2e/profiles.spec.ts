@@ -63,7 +63,7 @@ test("unconfigured hosting is unavailable and the old session endpoint is gone",
 });
 
 for (const host of ["desk-preview.vercel.app", "demo.desk.test"]) {
-  test(`the protected Preview picker renders at ${host}`, async ({ page, request }) => {
+  test(`the public Preview picker renders at ${host}`, async ({ page, request }) => {
     await page.route(`https://${host}/`, async route => {
       const response = await request.get("http://127.0.0.1:4185/", { headers: { host } });
       await route.fulfill({ status: response.status(), contentType: "text/html", body: await response.text() });
