@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { chatInput } from "../../../src/contracts/api.ts";
 import { belowChatLimit, history, inWorkspace, latestIntent, openConversation, recordExchange } from "../../../src/adapters/postgres-chat.ts";
 import { postgresApprovalStore } from "../../../src/adapters/postgres-approval.ts";
+import { requestStaff } from "../../../src/adapters/postgres-handoff.ts";
 import { postgresReadTools } from "../../../src/adapters/postgres-read-tools.ts";
 import { humanApprovals } from "../../../src/application/human-approval.ts";
 import { phaseThreeApprovalValidator } from "../../../src/application/phase-three-approval.ts";
@@ -55,8 +56,12 @@ export async function POST(request: NextRequest) {
     });
     await startApproval(exchange, { pool, checkpointer, reads, session, conversationId: id });
     return await inWorkspace(pool, session, async client => {
+      const desk = deskAvailability();
       await recordExchange(client, session, id, exchange);
-      return json(await history(client, session, id, deskAvailability()));
+      if (exchange.trace.response.reasonCode === "staff_requested") {
+        await requestStaff(client, session, id, exchangeId, desk);
+      }
+      return json(await history(client, session, id, desk));
     }, true) ?? problem(404, "not_found");
   });
 }

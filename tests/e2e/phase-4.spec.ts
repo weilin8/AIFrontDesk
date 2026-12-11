@@ -50,27 +50,20 @@ async function pollForStaffReply(parent: Page) {
   await parent.clock.fastForward(4000);
 }
 
-test("parent accepts once and receives an attributed staff reply after reloading", async ({ page, browser }) => {
+test("an explicit staff request is saved immediately and receives an attributed reply after reloading", async ({ page, browser }) => {
   await page.clock.install();
   await withWorkspace(page, async ({ pool, staff }) => {
-    const { path, exchangeId } = await sendParentMessage(page);
-    await expect(page.getByRole("button", { name: /Ask the office|Leave a message/ })).toBeVisible();
+    const question = "can you get a staff for me";
+    const { path, exchangeId } = await sendParentMessage(page, question);
+    await expect(page.getByText(/I sent your request to the Little Oaks office/)).toBeVisible();
+    await expect(page.getByRole("link", { name: /Call the center office/ })).toHaveAttribute("href", "tel:+12025550100");
+    await expect(page.getByRole("button", { name: /Ask the office|Leave a message/ })).toHaveCount(0);
     await signIn(staff, "staff");
-    if (await staff.getByRole("button", { name: "Back to cases" }).isVisible()) {
-      await staff.getByRole("button", { name: "Back to cases" }).click();
-    }
-    if (!await staff.locator(".desk-activity").evaluate(element => element.hasAttribute("open"))) {
-      await staff.locator(".desk-activity > summary").click();
-    }
-    await expect(staff.getByText(/Pending reviews: 0/)).toBeVisible();
-    const retry = page.request.post(profileApi(page, `${path}/handoff`), { data: { exchangeId } });
-    await page.getByRole("button", { name: /Ask the office|Leave a message/ }).click();
-    expect((await retry).status()).toBe(200);
-    await expect(page.getByText(/The office has your message/)).toBeVisible();
+    expect((await page.request.post(profileApi(page, `${path}/handoff`), { data: { exchangeId } })).status()).toBe(200);
     const { rows } = await pool.query<{ count: number }>("SELECT count(*)::int FROM desk_staff_handoffs WHERE exchange_id = $1", [exchangeId]);
     expect(rows[0]?.count).toBe(1);
     await page.reload();
-    await expect(page.getByText(/The office has your message/)).toBeVisible();
+    await expect(page.getByText(/I sent your request to the Little Oaks office/)).toBeVisible();
     expect((await page.request.get(profileApi(page, `/api/reviews/${exchangeId}`))).status()).toBe(401);
     expect((await page.request.post(profileApi(page, `/api/reviews/${exchangeId}/reply`), { data: { reply: "follow_up" } })).status()).toBe(401);
 
@@ -90,7 +83,7 @@ test("parent accepts once and receives an attributed staff reply after reloading
     await staff.reload();
     await staff.getByText("Parent handoff · Pending").click();
     await staff.getByText("Read conversation", { exact: true }).click();
-    await expect(staff.getByRole("log").getByText("Can I talk to a staff member?")).toBeVisible();
+    await expect(staff.getByRole("log").getByText(question)).toBeVisible();
     const customMessage = "I checked with the classroom. You can drop off the blanket at noon.";
     await sendCustomReply(staff, customMessage);
     await expect(staff.getByText("Parent handoff · Resolved")).toBeAttached();
@@ -105,7 +98,7 @@ test("parent accepts once and receives an attributed staff reply after reloading
     await expect(page.locator(".staff").getByText("Little Oaks staff")).toBeVisible({ timeout: 9000 });
     await expect(page.locator(".staff")).toContainText(customMessage);
     await expect(page.getByText(/This request is complete/)).toBeVisible();
-    await expect(page.getByText(/The office has your message/)).toHaveCount(0);
+    await expect(page.getByText(/I sent your request to the Little Oaks office/)).toHaveCount(0);
     await page.reload();
     await expect(page.locator(".staff")).toHaveCount(1);
     await expect(page.getByText("I can help you get in touch with the Little Oaks office.")).toBeVisible();
@@ -125,9 +118,7 @@ async function expectStaffReplyThanks(parent: Page, staff: Page) {
 
 async function makePending(page: Page) {
   const target = await sendParentMessage(page);
-  const button = page.getByRole("button", { name: /Ask the office|Leave a message/ });
-  await button.click();
-  await expect(button).toHaveCount(0);
+  await expect(page.getByText(/I sent your request to the Little Oaks office/)).toBeVisible();
   return target;
 }
 
@@ -194,8 +185,7 @@ test("parent availability follows the active staff app and permits a message whi
     await setPresenceMode(staff, "away");
     await expectParentPresence(page, "away");
     const { exchangeId } = await sendParentMessage(page);
-    await page.getByRole("button", { name: "Leave a message", exact: true }).click();
-    await expect(page.getByText("The office has your message. We’ll reply here.")).toBeVisible();
+    await expect(page.getByText(/I sent your request to the Little Oaks office/)).toBeVisible();
     expect((await page.request.post(profileApi(page, "/api/office-presence"), { data: { mode: "online" } })).status()).toBe(401);
     await setPresenceMode(staff, "online");
     await setStaffVisibility(staff, false);
@@ -251,7 +241,7 @@ const classroomRequests = [
   },
   {
     name: "blanket before rest",
-    question: "My daughter’s blanket is still by the front door. She uses it to settle down. What time does preschool rest start, and can I drop it off on my lunch break?",
+    question: "When can I drop off blanket for my child before the nap time?",
     fact: /1:00 p\.m\. Pacific time.*small labeled blanket in a bag/,
     offer: /ask the office.*before rest/,
     replyOption: "Blanket drop-off confirmed",
@@ -266,7 +256,6 @@ for (const scenario of classroomRequests) {
     await withWorkspace(page, async ({ pool, staff }) => {
       const session = await browserSession(pool, page, "parent");
       await publishBrowserEvidence(pool, session, Date.parse(browserDemoClock));
-      await makePending(page);
       const { exchangeId } = await sendParentMessage(page, scenario.question);
       const thread = page.getByRole("log");
       await expect(thread.getByText(scenario.fact)).toBeVisible();
@@ -277,7 +266,7 @@ for (const scenario of classroomRequests) {
       const query = "SELECT 1 FROM desk_staff_handoffs WHERE exchange_id = $1";
       expect((await pool.query(query, [exchangeId])).rowCount).toBe(0);
       await page.getByRole("button", { name: "Leave a message" }).click();
-      await expect(thread.getByText(/The office has your time-sensitive message/)).toBeVisible();
+      await expect(thread.getByText(/I sent your time-sensitive request to the Little Oaks office/)).toBeVisible();
       expect((await pool.query(query, [exchangeId])).rowCount).toBe(1);
 
       await signIn(staff, "staff");
