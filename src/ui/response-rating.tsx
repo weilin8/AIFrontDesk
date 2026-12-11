@@ -1,5 +1,6 @@
 "use client";
 
+import { deskFetch } from "./desk-fetch.ts";
 import { useState, type SubmitEvent } from "react";
 import { ratingInput, responseRating, type RatingInput, type ResponseRating } from "../contracts/response-rating.ts";
 
@@ -23,7 +24,7 @@ export function RatingForm({ conversationId, exchangeId, saved }: {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(`/api/staff/conversations/${conversationId}/ratings`, {
+      const response = await deskFetch(`/api/staff/conversations/${conversationId}/ratings`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
       });
       if (response.status === 409) {

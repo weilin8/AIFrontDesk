@@ -9,9 +9,10 @@ import { assessParentSafety } from "../domain/safety/parent-request.ts";
 import { illnessAnswer, routineAnswer, type FrontDeskAnswer } from "../application/front-desk-answer.ts";
 import { frontDeskGraphVersion, frontDeskPromptVersion, type FrontDeskIntent, type FrontDeskModel } from "../application/front-desk-model.ts";
 import type { ReadTools } from "../application/read-tools.ts";
+import { conversationAcknowledgment } from "../application/conversation-acknowledgment.ts";
 import { questionDate } from "../application/question-date.ts";
 
-import { explicitlyRequestsStaff } from "../application/staff-handoff.ts";
+import { explicitlyRequestsStaff, requestedStaffFollowUp, withStaffFollowUp } from "../application/staff-handoff.ts";
 
 const State = Annotation.Root({
   intent: Annotation<FrontDeskIntent | null>(),
@@ -90,16 +91,22 @@ function classifyFailure(error: unknown) {
   return { status, reason };
 }
 
-async function classifyQuestion(deps: RunFrontDesk, safety: ReturnType<typeof assessParentSafety>): Promise<StateUpdate> {
-  if (safety !== "routine" || explicitlyRequestsStaff(deps.question)) return { intent: null };
+async function classifyQuestion(deps: RunFrontDesk): Promise<StateUpdate> {
   const contextual = followUpIntent(deps.question, deps.priorIntent);
   if (contextual) return { intent: contextual };
   try {
-    return { intent: await deps.model.classify(deps.question) };
+    const intent = await deps.model.classify(deps.question);
+    return { intent: routeClassroomQuestion(deps.question, intent) };
   } catch (error) {
     console.error("front_desk_classify_failed", classifyFailure(error));
     return { intent: null };
   }
+}
+
+function routeClassroomQuestion(question: string, intent: FrontDeskIntent): FrontDeskIntent {
+  if (!["hours", "backup_lunch"].includes(intent.route) || requestedStaffFollowUp(question) !== "rest") return intent;
+  if (/\b(?:office hours|operating hours|you open|center opens?|center closes?|you close)\b/i.test(question)) return intent;
+  return { ...intent, route: "unsupported" };
 }
 
 const unavailableAnswer: FrontDeskAnswer = {
@@ -117,10 +124,12 @@ function noIntentAnswer(question: string): FrontDeskAnswer {
   } };
 }
 
-async function produceAnswer(deps: RunFrontDesk, safety: ReturnType<typeof assessParentSafety>, intent: FrontDeskIntent | null) {
+async function produceAnswer(
+  deps: RunFrontDesk, safety: ReturnType<typeof assessParentSafety>, intent: FrontDeskIntent | null, acknowledgment?: FrontDeskAnswer,
+) {
   const { session, conversationId, clock, reads, id, question } = deps;
   const context = { ...session, conversationId, clock: { now: () => clock.now() } };
-  const fixed = staticAnswer(safety);
+  const fixed = staticAnswer(safety) ?? acknowledgment;
   if (fixed) return { context, produced: fixed };
   if (safety === "illness") return { context, produced: await illnessAnswer(context, reads, id, () => clock.milliseconds()) };
   if (!intent) return { context, produced: noIntentAnswer(question) };
@@ -178,12 +187,14 @@ async function handbookResponse(deps: RunFrontDesk, context: RequestContext, que
 export async function runFrontDesk(deps: RunFrontDesk) {
   const { question, model, clock, session, checkpointer, id, conversationId } = deps;
   const safety = assessParentSafety(question);
+  const acknowledgment = safety === "routine" ? conversationAcknowledgment(question) : undefined;
+  const skipClassification = safety !== "routine" || Boolean(acknowledgment) || explicitlyRequestsStaff(question);
   const start = clock.milliseconds();
   let produced: FrontDeskAnswer | undefined;
   const graph = compileFrontDeskGraph({
-    classify: () => classifyQuestion(deps, safety),
+    classify: () => skipClassification ? Promise.resolve({ intent: null }) : classifyQuestion(deps),
     answer: async ({ intent }) => {
-      const result = await produceAnswer(deps, safety, intent);
+      const result = await produceAnswer(deps, safety, intent, acknowledgment);
       produced = result.produced;
       if (produced.approval) {
         const tomorrow = clock.now().getTime() + 86_400_000;
@@ -193,8 +204,8 @@ export async function runFrontDesk(deps: RunFrontDesk) {
       const fingerprint = produced.approval ? approvalFingerprint(result.context, produced.approval) : undefined;
       return { fingerprint, trace: {
         id, graphVersion: frontDeskGraphVersion, promptVersion: frontDeskPromptVersion,
-        modelVersion: intent?.modelVersion ?? (safety === "routine" && !explicitlyRequestsStaff(question) ? model.version : "not_invoked"),
-        response: produced.response, latencyMs: clock.milliseconds() - start,
+        modelVersion: intent?.modelVersion ?? (skipClassification ? "not_invoked" : model.version),
+        response: withStaffFollowUp(produced.response, question), latencyMs: clock.milliseconds() - start,
         tokenUsage: totalTokens(intent?.tokenUsage ?? null, produced), tools: produced.tools,
         guardrails: [{ name: "server_owned_scope", passed: true }, { name: "hard_safety_boundary", passed: true }],
       } };

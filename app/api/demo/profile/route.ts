@@ -3,8 +3,9 @@ import type { NextRequest } from "next/server";
 import { provisionWorkspace, resolveSession } from "../../../../src/adapters/demo-workspaces.ts";
 import { demoSessionView } from "../../../../src/contracts/api.ts";
 import { opaqueId } from "../../../../src/contracts/sources.ts";
-import { localDemoSecret } from "../../../local-demo.ts";
-import { handle, json, problem, readInput, sessionCookie, signedSession } from "../../desk-http.ts";
+import { profileDemo, profileHeader } from "../../../local-demo.ts";
+import { demoProfile } from "../../../../src/contracts/demo-profile.ts";
+import { handle, json, problem, readInput, signedSession } from "../../desk-http.ts";
 import { db } from "../../desk-runtime.ts";
 
 const browserCookie = "desk_demo_browser";
@@ -30,37 +31,36 @@ async function chooseProfile(request: NextRequest, secret: string, role: "parent
   return { browser, token: credentials[role] };
 }
 
-function secretFor(request: NextRequest) {
-  const port = process.env.DESK_LOCAL_DEMO_PORT ?? "3030";
-  const host = request.headers.get("host");
-  return host === `127.0.0.1:${port}` || host === `localhost:${port}` ? localDemoSecret() : undefined;
+function profileRequest(request: NextRequest) {
+  const demo = profileDemo(request.headers.get("host") ?? "");
+  const role = demoProfile(request.headers.get(profileHeader));
+  return demo && role ? { ...demo, role } : null;
 }
 
 export async function GET(request: NextRequest) {
   return handle(async () => {
-    const secret = secretFor(request);
-    if (!secret) return problem(404, "not_found");
+    const profile = profileRequest(request);
+    if (!profile) return problem(404, "not_found");
     const browser = opaqueId.safeParse(request.cookies.get(browserCookie)?.value).data;
-    if (!browser) return problem(401, "unauthorized");
+    const token = request.cookies.get(`desk_session_${profile.role}`)?.value;
+    if (!browser || token !== credential(profile.secret, browser, profile.role)) return problem(401, "unauthorized");
     const session = await signedSession(request);
-    if (!session || credential(secret, browser, session.role) !== request.cookies.get(sessionCookie)?.value) {
-      return problem(401, "unauthorized");
-    }
-    return json({ role: session.role });
+    return session ? json({ role: session.role }) : problem(401, "unauthorized");
   });
 }
 
 export async function POST(request: NextRequest) {
   return handle(async () => {
-    const secret = secretFor(request);
-    if (!secret) return problem(404, "not_found");
-    if (request.headers.get("origin") !== `http://${request.headers.get("host") ?? ""}`) return problem(401, "unauthorized");
+    const profile = profileRequest(request);
+    if (!profile) return problem(404, "not_found");
+    if (request.headers.get("origin") !== profile.origin) return problem(401, "unauthorized");
     const input = await readInput(request, demoSessionView);
-    if (!input) return problem(400, "invalid_input");
-    const { browser, token } = await chooseProfile(request, secret, input.role);
+    if (!input || input.role !== profile.role) return problem(400, "invalid_input");
+    const { browser, token } = await chooseProfile(request, profile.secret, profile.role);
     const response = json(input);
-    response.cookies.set(browserCookie, browser, cookieOptions);
-    response.cookies.set(sessionCookie, token, cookieOptions);
+    const options = { ...cookieOptions, secure: profile.secure };
+    response.cookies.set(browserCookie, browser, options);
+    response.cookies.set(`desk_session_${profile.role}`, token, { ...options, path: `/demo/${profile.role}` });
     return response;
   });
 }

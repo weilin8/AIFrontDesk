@@ -1,5 +1,6 @@
 "use client";
 
+import { deskFetch } from "./desk-fetch.ts";
 import { useState } from "react";
 import { Responses } from "./responses.tsx";
 import { StaffPresence } from "./office-presence.tsx";
@@ -18,7 +19,7 @@ export function StaffDesk() {
   async function reset() {
     setResetting(true);
     try {
-      const response = await fetch("/api/demo/reset", { method: "POST" });
+      const response = await deskFetch("/api/demo/reset", { method: "POST" });
       if (!response.ok) throw new Error("Reset failed");
       setConfirmReset(false);
       setWorkspaceRevision(revision => revision + 1);

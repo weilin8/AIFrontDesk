@@ -1,5 +1,6 @@
 "use client";
 
+import { deskFetch } from "./desk-fetch.ts";
 import { useEffect, useState } from "react";
 import { agentOutcome } from "../contracts/api.ts";
 import { conversationLogDetail, responseFeedPage, type ConversationLogDetail, type ResponseFeedPage } from "../contracts/conversation-log.ts";
@@ -27,7 +28,7 @@ function useResponseFeed() {
     if (next.unrated) query.set("unrated", "true");
     if (cursor) query.set("cursor", cursor);
     try {
-      const response = await fetch(`/api/staff/responses?${query.toString()}`);
+      const response = await deskFetch(`/api/staff/responses?${query.toString()}`);
       if (!response.ok) throw new Error("Response feed unavailable");
       const page = responseFeedPage.parse(await response.json());
       setFeed(previous => cursor && previous ? { ...page, items: [...previous.items, ...page.items] } : page);
@@ -92,7 +93,7 @@ function ResponseDetail({ item, close, openReview, ratingSaved }: {
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
-      const response = await fetch(`/api/staff/conversations/${item.conversationId}`, { signal: controller.signal });
+      const response = await deskFetch(`/api/staff/conversations/${item.conversationId}`, { signal: controller.signal });
       if (!response.ok) throw new Error("Response detail unavailable");
       const result = conversationLogDetail.parse(await response.json());
       if (!controller.signal.aborted) setDetail(result);

@@ -1,3 +1,4 @@
+import { deskFetch } from "./desk-fetch.ts";
 import { useState, type SubmitEvent } from "react";
 import { knowledgeDetail, knowledgePublish, type KnowledgeDetail, type KnowledgePublication, type KnowledgeVersion } from "../contracts/knowledge.ts";
 import { formText, KnowledgeFields, policyContent, VersionContent } from "./knowledge-fields.tsx";
@@ -66,7 +67,7 @@ export function KnowledgeEditor({ detail, published }: { detail: KnowledgeDetail
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(`/api/knowledge/records/${detail.id}`, {
+      const response = await deskFetch(`/api/knowledge/records/${detail.id}`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(draft),
       });
       if (response.status === 409) throw new Error("The record changed, is booked, or overlaps another slot. Reload the record before trying again.");

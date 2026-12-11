@@ -223,7 +223,7 @@ test("operator metrics and review routes enforce staff scope and disposition rul
 test("local profile bootstrap requires the dedicated launcher and matching origin", async () => {
   function local(origin = "http://127.0.0.1:56790", host = "127.0.0.1:56790", input: object = { role: "staff" }) {
     return new NextRequest("http://127.0.0.1:56790/api/demo/profile", {
-      method: "POST", headers: { host, origin }, body: JSON.stringify(input),
+      method: "POST", headers: { host, origin, "x-desk-demo-profile": "staff" }, body: JSON.stringify(input),
     });
   }
   vi.stubEnv("DESK_LOCAL_DEMO_SECRET", "unit-test-local-picker");
@@ -239,10 +239,11 @@ test("local profile bootstrap requires the dedicated launcher and matching origi
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ role: "staff" });
   expect(response.headers.get("set-cookie")).toContain("desk_demo_browser=");
-  expect(response.headers.get("set-cookie")).toContain("desk_session=");
+  expect(response.headers.get("set-cookie")).toContain("desk_session_staff=");
+  expect(response.headers.get("set-cookie")).toContain("Path=/demo/staff");
   expect(response.headers.get("set-cookie")).toContain("HttpOnly");
   const cookie = (response.headers.get("set-cookie") ?? "").split(",").map(value => value.trim().split(";")[0]).join("; ");
-  const restore = new NextRequest("http://127.0.0.1:56790/api/demo/profile", { headers: { host: "127.0.0.1:56790", cookie } });
+  const restore = new NextRequest("http://127.0.0.1:56790/api/demo/profile", { headers: { host: "127.0.0.1:56790", cookie, "x-desk-demo-profile": "staff" } });
   expect(await (await localSession(restore)).json()).toEqual({ role: "staff" });
   vi.stubEnv("DESK_LOCAL_DEMO_SECRET", "replacement-test-picker");
   expect((await localSession(restore)).status).toBe(401);
@@ -304,19 +305,20 @@ test("a handoff can be accepted only by the parent of an eligible saved exchange
 function replyQueries(role: string, reply: string | null, found: boolean, saved: boolean) {
   fakes.query.mockImplementation((statement: string) => {
     if (statement.includes("credential_hash =")) return { rows: [{ ...actor, role }] };
-    if (statement.includes("SELECT reply_message")) return { rows: found ? [{ reply_message: reply, staff_id: id }] : [] };
+    if (statement.includes("SELECT h.reply_message")) return { rows: found ? [{ reply_message: reply, staff_id: id, follow_up: null }] : [] };
     if (statement.includes("SET replied_at")) return { rowCount: Number(saved) };
     return { rowCount: 1 };
   });
 }
 
-test("staff replies require a pending handoff, accept only bounded wording and retry without another write", async () => {
+test("draft replies require a pending handoff, validate the draft choice, and retry without another write", async () => {
   const reply = { reply: "follow_up" };
   replyQueries("parent", null, true, true);
   expect((await staffReply(request(reply), params())).status).toBe(401);
   replyQueries("staff", null, true, true);
   expect((await staffReply(request(reply), params("bad"))).status).toBe(400);
   expect((await staffReply(request({ reply: "arbitrary message" }), params())).status).toBe(400);
+  expect((await staffReply(request({ reply: "lunch_confirmed" }), params())).status).toBe(409);
   expect((await staffReply(request(reply), params())).status).toBe(200);
   replyQueries("staff", "Thanks for reaching out to Little Oaks. Please contact the center office so we can help with your question.", true, false);
   expect((await staffReply(request(reply), params())).status).toBe(200);
@@ -370,4 +372,41 @@ test("only a scoped queue item opens the staff conversation and the recorded dec
       { role: "parent" }, { role: "assistant", response: { outcome: "closed" } }, { role: "staff", author: "Little Oaks staff" },
     ] },
   });
+});
+
+test("custom handoff replies are scoped to staff, validated, and saved as human-authored text", async () => {
+  const message = "  I checked with the classroom. You can drop the blanket off at noon.  ";
+  replyQueries("parent", null, true, true);
+  expect((await staffReply(request({ message }), params())).status).toBe(401);
+  replyQueries("staff", null, true, true);
+  for (const invalid of [{ message: " " }, { message: "x".repeat(2001) }, { message, reply: "follow_up" },
+    { message: "Your child has a fever but is cleared to attend today." }]) {
+    expect((await staffReply(request(invalid), params())).status).toBe(400);
+  }
+  expect((await staffReply(request({ message }), params())).status).toBe(200);
+  const writes = fakes.query.mock.calls.filter(([sql]) => typeof sql === "string" && sql.includes("SET replied_at"));
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.[1]).toContain(message.trim());
+});
+
+test("hosted profile selection requires the configured preview origin and sets a secure scoped cookie", async () => {
+  function hosted(origin: string, host = "preview.desk.test") {
+    return new NextRequest(`https://${host}/api/demo/profile`, {
+      method: "POST", headers: { host, origin, "x-desk-demo-profile": "staff" }, body: JSON.stringify({ role: "staff" }),
+    });
+  }
+
+  vi.stubEnv("DESK_HOSTED_DEMO_HOST", "preview.desk.test");
+  vi.stubEnv("DESK_HOSTED_DEMO_SECRET", "unit-test-preview-picker");
+  vi.stubEnv("VERCEL_ENV", "production");
+  expect((await profile(hosted("https://preview.desk.test"))).status).toBe(404);
+  vi.stubEnv("VERCEL_ENV", "preview");
+  expect((await profile(hosted("https://elsewhere.test", "elsewhere.test"))).status).toBe(404);
+  expect((await profile(hosted("http://preview.desk.test"))).status).toBe(401);
+  const result = await profile(hosted("https://preview.desk.test"));
+  expect(result.status).toBe(200);
+  const staffCookie = result.headers.getSetCookie().find(cookie => cookie.startsWith("desk_session_staff="));
+  expect(staffCookie).toContain("Path=/demo/staff");
+  expect(staffCookie).toContain("Secure");
+  vi.unstubAllEnvs();
 });

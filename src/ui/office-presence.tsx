@@ -1,5 +1,6 @@
 "use client";
 
+import { deskFetch } from "./desk-fetch.ts";
 import { useEffect, useRef, useState } from "react";
 import { officePresence, presenceMode, type OfficePresence, type PresenceUpdate } from "../contracts/office-presence.ts";
 
@@ -9,7 +10,7 @@ async function receive(response: Response) {
 }
 
 async function postPresence(update: PresenceUpdate) {
-  return receive(await fetch("/api/office-presence", {
+  return receive(await deskFetch("/api/office-presence", {
     method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(update),
   }));
 }
@@ -22,7 +23,7 @@ export function useParentPresence() {
     async function refresh() {
       if (document.hidden) return;
       try {
-        const result = await receive(await fetch("/api/office-presence", { signal: controller.signal }));
+        const result = await receive(await deskFetch("/api/office-presence", { signal: controller.signal }));
         if (!controller.signal.aborted) setPresence(result);
       } catch {
         if (!controller.signal.aborted) setPresence(null);

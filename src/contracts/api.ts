@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { handoffStatus } from "./handoff.ts";
+import { handoffStatus, staffFollowUp } from "./handoff.ts";
 import { dateOnly, instant, opaqueId, sourceRef, text } from "./sources.ts";
 import { bookingReceipt } from "./tools.ts";
 
@@ -31,7 +31,7 @@ export const replayInput = z.strictObject({});
 export const resourceParams = z.strictObject({ id: opaqueId });
 
 export const agentOutcome = z.enum([
-  "answered", "clarification_required", "confirmation_required", "staff_review_pending",
+  "answered", "acknowledged", "clarification_required", "confirmation_required", "staff_review_pending",
   "restricted", "urgent", "failed", "action_completed", "rejected",
 ]);
 
@@ -44,8 +44,9 @@ const response = z.strictObject({
 });
 
 export const agentResponse = z.discriminatedUnion("outcome", [
-  response.extend({ outcome: z.literal("answered"), sources: z.array(sourceRef).min(1) }),
-  response.extend({ outcome: z.enum(["clarification_required", "restricted", "urgent", "failed", "rejected"]) }),
+  response.extend({ outcome: z.literal("answered"), sources: z.array(sourceRef).min(1), staffFollowUp: staffFollowUp.optional() }),
+  response.extend({ outcome: z.literal("failed"), staffFollowUp: staffFollowUp.optional() }),
+  response.extend({ outcome: z.enum(["acknowledged", "clarification_required", "restricted", "urgent", "rejected"]) }),
   response.extend({
     outcome: z.enum(["confirmation_required", "staff_review_pending"]),
     pendingActionId: opaqueId,
@@ -55,14 +56,14 @@ export const agentResponse = z.discriminatedUnion("outcome", [
 
 const parentAnswerBase = { message: text };
 export const parentAnswer = z.discriminatedUnion("outcome", [
-  z.strictObject({ ...parentAnswerBase, outcome: z.enum(["answered", "clarification_required", "restricted", "urgent", "failed", "rejected", "expired", "closed"]) }),
+  z.strictObject({ ...parentAnswerBase, outcome: z.enum(["answered", "acknowledged", "clarification_required", "restricted", "urgent", "failed", "rejected", "expired", "closed"]) }),
   z.strictObject({ ...parentAnswerBase, outcome: z.enum(["confirmation_required", "staff_review_pending"]), pendingActionId: opaqueId }),
   z.strictObject({ ...parentAnswerBase, outcome: z.literal("action_completed"), receipt: bookingReceipt }),
 ]);
 
 const turn = z.discriminatedUnion("role", [
   z.strictObject({ role: z.literal("parent"), exchangeId: opaqueId, message: text }),
-  z.strictObject({ role: z.literal("assistant"), exchangeId: opaqueId, response: parentAnswer, handoff: handoffStatus.optional() }),
+  z.strictObject({ role: z.literal("assistant"), exchangeId: opaqueId, response: parentAnswer, handoff: handoffStatus.optional(), staffFollowUp: staffFollowUp.optional() }),
   z.strictObject({ role: z.literal("staff"), exchangeId: opaqueId, author: z.literal("Little Oaks staff"), message: text, sentAt: instant }),
 ]);
 export const conversationResponse = z.strictObject({

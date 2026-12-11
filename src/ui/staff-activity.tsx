@@ -1,5 +1,6 @@
 "use client";
 
+import { deskFetch } from "./desk-fetch.ts";
 import { useEffect, useState } from "react";
 import { metricsResponse } from "../contracts/operator.ts";
 
@@ -48,7 +49,7 @@ export function StaffActivity({ showOutcomeTotals = false }: { showOutcomeTotals
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/metrics");
+      const response = await deskFetch("/api/metrics");
       if (!response.ok) throw new Error("Metrics request failed");
       setMetrics(metricsResponse.parse(await response.json()));
     } catch {

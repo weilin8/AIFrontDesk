@@ -2,8 +2,9 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import pg from "pg";
-import { provisionWorkspace } from "../../src/adapters/demo-workspaces.ts";
+import { provisionWorkspace, resolveSession } from "../../src/adapters/demo-workspaces.ts";
 import { conversationResponse } from "../../src/contracts/api.ts";
+import { publishBrowserEvidence } from "../support/phase-three-evidence.ts";
 
 async function signIn(page: Page, accessCode: string, origin = "http://127.0.0.1:4180") {
   await page.request.delete(`${origin}/api/demo/session`);
@@ -13,9 +14,9 @@ async function signIn(page: Page, accessCode: string, origin = "http://127.0.0.1
   await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
 }
 
-async function askForStaff(page: Page) {
+async function sendParentMessage(page: Page, question = "Can I talk to a staff member?") {
   const sent = page.waitForResponse(response => response.url().endsWith("/api/chat"));
-  await page.getByLabel("Your question").fill("Can I talk to a staff member?");
+  await page.getByLabel("Your question").fill(question);
   await page.getByRole("button", { name: "Send" }).click();
   const conversation = conversationResponse.parse(await (await sent).json());
   const turn = conversation.turns.findLast(entry => entry.role === "assistant");
@@ -42,10 +43,24 @@ async function withWorkspace(browser: Browser, exercise: (fixture: {
   }
 }
 
+async function sendCustomReply(staff: Page, message: string) {
+  const picker = staff.getByLabel("Reply in this conversation");
+  const composer = staff.getByLabel("Custom message");
+  const send = staff.getByRole("button", { name: "Send staff reply" });
+  await picker.selectOption("custom");
+  await expect(send).toBeDisabled();
+  await composer.fill(message);
+  await picker.selectOption("follow_up");
+  await expect(composer).toHaveCount(0);
+  await picker.selectOption("custom");
+  await expect(composer).toHaveValue(message);
+  await send.click();
+}
+
 test("parent accepts once and receives an attributed staff reply after reloading", async ({ page, browser }) => {
   await withWorkspace(browser, async ({ pool, staff, codes, neighbor }) => {
     await signIn(page, codes.parent);
-    const { path, exchangeId } = await askForStaff(page);
+    const { path, exchangeId } = await sendParentMessage(page);
     await expect(page.getByRole("button", { name: /Ask the office|Leave a message/ })).toBeVisible();
     await signIn(staff, codes.staff);
     if (await staff.getByRole("button", { name: "Back to cases" }).isVisible()) {
@@ -78,7 +93,8 @@ test("parent accepts once and receives an attributed staff reply after reloading
     await staff.getByText("Parent handoff · Pending").click();
     await staff.getByText("Read conversation", { exact: true }).click();
     await expect(staff.getByRole("log").getByText("Can I talk to a staff member?")).toBeVisible();
-    await staff.getByRole("button", { name: "Send staff reply" }).click();
+    const customMessage = "I checked with the classroom. You can drop off the blanket at noon.";
+    await sendCustomReply(staff, customMessage);
     await expect(staff.getByText("Parent handoff · Resolved")).toBeAttached();
     if (await staff.getByRole("button", { name: "Back to cases" }).isVisible()) {
       await staff.getByRole("button", { name: "Back to cases" }).click();
@@ -88,16 +104,28 @@ test("parent accepts once and receives an attributed staff reply after reloading
     }
     await expect(staff.getByText(/Pending reviews: 0/)).toBeVisible();
     await expect(page.locator(".staff").getByText("Little Oaks staff")).toBeVisible({ timeout: 9000 });
+    await expect(page.locator(".staff")).toContainText(customMessage);
     await expect(page.getByText(/This request is complete/)).toBeVisible();
     await expect(page.getByText(/The office has your message/)).toHaveCount(0);
     await page.reload();
     await expect(page.locator(".staff")).toHaveCount(1);
     await expect(page.getByText("I can help you get in touch with the Little Oaks office.")).toBeVisible();
+    await expectStaffReplyThanks(page, staff);
   });
 });
 
+async function expectStaffReplyThanks(parent: Page, staff: Page) {
+  await sendParentMessage(parent, "Thank you");
+  await expect(parent.getByRole("log").getByText("You’re welcome!")).toBeVisible();
+  await expect(parent.getByRole("button", { name: /Ask the office|Leave a message/ })).toHaveCount(0);
+  await expect(parent.getByText("Staff replied. This request is complete.")).toBeVisible();
+  const response = await staff.request.get("/api/reviews?status=pending");
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toMatchObject({ items: [] });
+}
+
 async function makePending(page: Page) {
-  const target = await askForStaff(page);
+  const target = await sendParentMessage(page);
   const button = page.getByRole("button", { name: /Ask the office|Leave a message/ });
   await button.click();
   await expect(button).toHaveCount(0);
@@ -162,7 +190,7 @@ test("a separate server restores accepted handoffs and gives direct contact when
       const restored = await page.request.get(`${origin}${path}`);
       expect(restored.status()).toBe(200);
       expect(await restored.json()).toMatchObject({ turns: [{ role: "parent" }, { role: "assistant", handoff: "pending", exchangeId }] });
-      const fresh = await askForStaff(page);
+      const fresh = await sendParentMessage(page);
       await expect(page.getByText("The desk can’t take an in-chat request right now.")).toBeVisible();
       await expect(page.getByRole("link", { name: /Call the center office/ })).toBeVisible();
       await expect(page.getByRole("button", { name: /Ask the office|Leave a message/ })).toHaveCount(0);
@@ -186,7 +214,7 @@ test("parent availability follows the active staff app and permits a message whi
     await expect(page.getByText("Staff online", { exact: true })).toBeVisible();
     await staff.getByLabel("Demo availability").selectOption("away");
     await expect(page.getByText("Staff away", { exact: true })).toBeVisible();
-    const { exchangeId } = await askForStaff(page);
+    const { exchangeId } = await sendParentMessage(page);
     await page.getByRole("button", { name: "Leave a message", exact: true }).click();
     await expect(page.getByText("The office has your message. We’ll reply here.")).toBeVisible();
     expect((await page.request.post("/api/office-presence", { data: { mode: "online" } })).status()).toBe(401);
@@ -211,4 +239,65 @@ async function setStaffVisibility(page: Page, active: boolean) {
     document.dispatchEvent(new Event("visibilitychange"));
   }, active);
   expect((await update).status()).toBe(200);
+}
+
+const classroomRequests = [
+  {
+    name: "forgotten lunchbox",
+    question: "I just found my son’s lunchbox in the car. Is there a backup lunch today, or do I need to come back before lunch?",
+    fact: /\$6\.50 per meal.*Rice and Beans/,
+    offer: /ask the office.*before lunch/,
+    replyOption: "Backup lunch set aside",
+    otherReply: "blanket_dropoff_confirmed",
+    confirmation: "You don’t need to bring the lunchbox back.",
+  },
+  {
+    name: "blanket before rest",
+    question: "My daughter’s blanket is still by the front door. She uses it to settle down. What time does preschool rest start, and can I drop it off on my lunch break?",
+    fact: /1:00 p\.m\. Pacific time.*small labeled blanket in a bag/,
+    offer: /ask the office.*before rest/,
+    replyOption: "Blanket drop-off confirmed",
+    otherReply: "lunch_confirmed",
+    confirmation: "I’ve let the teacher know to collect it before rest.",
+  },
+];
+
+for (const scenario of classroomRequests) {
+  test(`${scenario.name} gets a grounded answer and a time-sensitive handoff in the same exchange`, async ({ page, browser }) => {
+    await withWorkspace(browser, async ({ pool, staff, codes }) => {
+      const session = await resolveSession(pool, codes.parent);
+      if (!session) throw new Error("Missing parent session");
+      await publishBrowserEvidence(pool, session);
+      await signIn(page, codes.parent);
+      await makePending(page);
+      const { exchangeId } = await sendParentMessage(page, scenario.question);
+      const thread = page.getByRole("log");
+      await expect(thread.getByText(scenario.fact)).toBeVisible();
+      await expect(thread.getByText(scenario.offer)).toBeVisible();
+      await expect(page.getByText(/no confirmed chat reply time/)).toBeVisible();
+      await expect(page.getByRole("link", { name: /Call the center office/ })).toBeVisible();
+      await expect(thread.getByText(scenario.confirmation, { exact: false })).toHaveCount(0);
+      const query = "SELECT 1 FROM desk_staff_handoffs WHERE exchange_id = $1";
+      expect((await pool.query(query, [exchangeId])).rowCount).toBe(0);
+      await page.getByRole("button", { name: "Leave a message" }).click();
+      await expect(thread.getByText(/The office has your time-sensitive message/)).toBeVisible();
+      expect((await pool.query(query, [exchangeId])).rowCount).toBe(1);
+
+      await signIn(staff, codes.staff);
+      if (await staff.getByRole("button", { name: "Back to cases" }).isVisible()) {
+        await staff.getByRole("button", { name: "Back to cases" }).click();
+      }
+      await expect(staff.locator(".desk-row").first()).toContainText("Time-sensitive family request");
+      await staff.getByRole("button", { name: /Time-sensitive family request/ }).click();
+      await expect(staff.getByRole("heading", { name: scenario.question })).toBeVisible();
+      expect((await staff.request.post(`/api/reviews/${exchangeId}/reply`, { data: { reply: scenario.otherReply } })).status()).toBe(409);
+      await staff.getByLabel("Reply in this conversation").selectOption({ label: scenario.replyOption });
+      await expect(staff.getByText("Send this confirmation after checking with the classroom.")).toBeVisible();
+      await staff.getByRole("button", { name: "Send staff reply" }).click();
+      await expect(thread.locator(".staff")).toContainText("Little Oaks staff", { timeout: 9000 });
+      await expect(thread.locator(".staff")).toContainText(scenario.confirmation);
+      await page.reload();
+      await expect(thread.getByText("Staff replied. This request is complete.")).toBeVisible();
+    });
+  });
 }

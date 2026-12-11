@@ -1,7 +1,8 @@
 "use client";
 
+import { deskFetch } from "./desk-fetch.ts";
 import { useState, type SubmitEvent } from "react";
-import { staffReplies } from "../contracts/handoff.ts";
+import { followUpReply, staffReplies, staffReplyAllowed, type StaffFollowUp, type StaffReply, type StaffReplyChoice } from "../contracts/handoff.ts";
 import { type reviewDetail, reviewReplayResponse } from "../contracts/operator.ts";
 import { ChatHistory } from "./chat-history.tsx";
 import { RatingAttribution } from "./response-rating.tsx";
@@ -11,7 +12,7 @@ export type ReviewDetail = ReturnType<typeof reviewDetail.parse>;
 type Replay = ReturnType<typeof reviewReplayResponse.parse>;
 
 async function post(path: string, body: unknown) {
-  const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const response = await deskFetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!response.ok) throw new Error("Review action failed");
   return response;
 }
@@ -20,25 +21,36 @@ const replyLabels: Record<keyof typeof staffReplies, string> = {
   follow_up: "Office follow-up",
   policy_gap: "No published policy",
   admissions: "Admissions and tours",
+  lunch_confirmed: "Backup lunch set aside",
+  blanket_dropoff_confirmed: "Blanket drop-off confirmed",
 };
 
-function ReplyForm({ reply, disabled }: { reply: (value: string) => void; disabled: boolean }) {
+function ReplyForm({ reply, disabled, followUp }: {
+  reply: (value: StaffReply) => void; disabled: boolean; followUp?: StaffFollowUp;
+}) {
+  const [choice, setChoice] = useState<StaffReplyChoice | "custom">("follow_up");
+  const [message, setMessage] = useState("");
+  const sendDisabled = disabled || (choice === "custom" && !message.trim());
+
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const value = new FormData(event.currentTarget).get("reply");
-    if (typeof value === "string") reply(value);
+    if (sendDisabled) return;
+    reply(choice === "custom" ? { message: message.trim() } : { reply: choice });
   }
-
-  const [choice, setChoice] = useState<keyof typeof staffReplies>("follow_up");
 
   return <form className="staff-reply" onSubmit={submit}>
     <label>Reply in this conversation
-      <select name="reply" className="reply-options" value={choice} onChange={event => { setChoice(event.target.value as keyof typeof staffReplies); }}>
-        {Object.entries(replyLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      <select name="reply" className="reply-options" value={choice} disabled={disabled} onChange={event => { setChoice(event.target.value as StaffReplyChoice | "custom"); }}>
+        {(Object.keys(replyLabels) as StaffReplyChoice[]).filter(key => staffReplyAllowed(key, followUp))
+          .map(key => <option key={key} value={key}>{replyLabels[key]}</option>)}
+        <option value="custom">Write a custom reply</option>
       </select>
     </label>
-    <p className="exchange-preview">{staffReplies[choice]}</p>
-    <div className="reply-actions"><span className="muted">Visible to the parent</span><button disabled={disabled}>Send staff reply</button></div>
+    {followUp && choice === followUpReply[followUp] && <p>Send this confirmation after checking with the classroom.</p>}
+    {choice === "custom" ? <label>Custom message
+      <textarea value={message} onChange={event => { setMessage(event.target.value); }} rows={4} maxLength={2000} required disabled={disabled} />
+    </label> : <p className="exchange-preview">{staffReplies[choice]}</p>}
+    <div className="reply-actions"><span className="muted">Visible to the parent</span><button disabled={sendDisabled}>Send staff reply</button></div>
   </form>;
 }
 
@@ -127,7 +139,8 @@ export function ReviewCase({ detail, changed, openKnowledge }: {
     {approval && <ApprovalForm approval={approval} disabled={busy} decide={(decision, message) => {
       mutate(`/api/approvals/${approval.id}/decision`, { decision, message }, `Staff decision saved: ${decision}.`);
     }} />}
-    {canReply && <ReplyForm disabled={busy} reply={reply => { mutate(`${base}/reply`, { reply }, "Staff reply sent."); }} />}
+    {canReply && <ReplyForm disabled={busy} followUp={"staffFollowUp" in trace.response ? trace.response.staffFollowUp : undefined}
+      reply={reply => { mutate(`${base}/reply`, reply, "Staff reply sent."); }} />}
     <CaseControls {...{ pending, gap, canDismiss, canResolve: canReply || item.reason === "response_feedback", busy, openKnowledge, runReplay, dispose }} />
     {replay && <ReplayResult replay={replay} pending={pending} busy={busy} resolve={() => { dispose("resolved", replay.replayTraceId); }} />}
     <details>
@@ -166,8 +179,9 @@ function ReplayResult({ replay, pending, busy, resolve }: { replay: Replay; pend
 function CaseContext({ detail }: { detail: ReviewDetail }) {
   const { item, conversation, trace } = detail;
   const question = conversation.turns.find(turn => turn.role === "parent" && turn.exchangeId === item.id);
+  const familyRequest = item.reason === "parent_handoff" || ("staffFollowUp" in trace.response && trace.response.staffFollowUp);
   return <>
-    <div className="detail-heading"><span className="badge">{item.reason === "parent_handoff" ? "Family request" : "Response review"}</span>
+    <div className="detail-heading"><span className="badge">{familyRequest ? "Family request" : "Response review"}</span>
       <h2>{question?.role === "parent" ? question.message : "Review this response"}</h2>
     </div>
     <div className="exchange-preview"><strong>Assistant reply</strong><p>{trace.response.message}</p></div>

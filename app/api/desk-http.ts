@@ -4,6 +4,8 @@ import type { z } from "zod";
 import type { apiError } from "../../src/contracts/api.ts";
 import { opaqueId } from "../../src/contracts/sources.ts";
 import { resolveSession } from "../../src/adapters/demo-workspaces.ts";
+import { demoProfile } from "../../src/contracts/demo-profile.ts";
+import { profileDemo, profileHeader } from "../local-demo.ts";
 import { db } from "./desk-runtime.ts";
 
 export const sessionCookie = "desk_session";
@@ -55,8 +57,12 @@ export async function readInput<T extends z.ZodType>(request: NextRequest, schem
 }
 
 export async function signedSession(request: NextRequest) {
-  const input = opaqueId.safeParse(request.cookies.get(sessionCookie)?.value);
-  return input.success ? resolveSession(db().pool, input.data) : null;
+  const profile = demoProfile(request.headers.get(profileHeader));
+  if (profile && !profileDemo(request.headers.get("host") ?? "")) return null;
+  const input = opaqueId.safeParse(request.cookies.get(profile ? `desk_session_${profile}` : sessionCookie)?.value);
+  if (!input.success) return null;
+  const session = await resolveSession(db().pool, input.data);
+  return profile && session?.role !== profile ? null : session;
 }
 
 export async function handle(action: () => Promise<Response>) {
