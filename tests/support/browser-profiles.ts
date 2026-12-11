@@ -4,6 +4,7 @@ import { resolveSession } from "../../src/adapters/demo-workspaces.ts";
 import type { DemoProfile } from "../../src/contracts/demo-profile.ts";
 
 export const localDemoOrigin = "http://127.0.0.1:4184";
+export const unavailableDemoOrigin = "http://127.0.0.1:4182";
 export const browserDemoClock = "2027-11-10T18:00:00Z";
 export const browserDemoSecret = "browser-test-profile-fixture";
 

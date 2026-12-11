@@ -1,11 +1,36 @@
 import { defineConfig, devices } from "@playwright/test";
-import { browserDemoClock, browserDemoSecret, localDemoOrigin } from "./tests/support/browser-profiles.ts";
+import { browserDemoClock, browserDemoSecret, localDemoOrigin, unavailableDemoOrigin } from "./tests/support/browser-profiles.ts";
 
 const origin = "http://127.0.0.1:4180";
 const fixture = "http://127.0.0.1:4181";
+const fixtureEnv = {
+  DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
+  AI_GATEWAY_API_KEY: "browser-test-fixture",
+  AI_GATEWAY_MODEL: "test-hours-model",
+  AI_GATEWAY_BASE_URL: fixture + "/v1",
+};
+
+function loopbackServer(name: string, address: string, availability: "available" | "unavailable", distDir: string) {
+  const { port } = new URL(address);
+  return {
+    name,
+    command: `node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port ${port}`,
+    url: address + "/demo/parent/api/demo/profile",
+    reuseExistingServer: false,
+    env: {
+      ...fixtureEnv,
+      DESK_LOCAL_DEMO_PORT: port,
+      DESK_LOCAL_DEMO_DIST_DIR: distDir,
+      DESK_LOCAL_DEMO_SECRET: browserDemoSecret,
+      DESK_DEMO_CLOCK: browserDemoClock,
+      DESK_STAFF_AVAILABILITY: availability,
+    },
+  };
+}
 
 export default defineConfig({
   testDir: "tests/e2e",
+  workers: 2,
   webServer: [
     {
       command: "node tests/support/hours-provider.ts",
@@ -16,12 +41,7 @@ export default defineConfig({
       command: "npm run start -- --hostname 127.0.0.1 --port 4180",
       url: origin + "/api/health",
       reuseExistingServer: false,
-      env: {
-        DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
-        AI_GATEWAY_API_KEY: "browser-test-fixture",
-        AI_GATEWAY_MODEL: "test-hours-model",
-        AI_GATEWAY_BASE_URL: fixture + "/v1",
-      },
+      env: fixtureEnv,
     },
     {
       command: "npm run start -- --hostname 127.0.0.1 --port 4185",
@@ -39,21 +59,8 @@ export default defineConfig({
         DESK_HOSTED_DEMO_SECRET: "test-hosted-profile-secret-fixture-only",
       },
     },
-    {
-      command: "node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 4184",
-      url: localDemoOrigin + "/api/health",
-      reuseExistingServer: false,
-      env: {
-        DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
-        DESK_LOCAL_DEMO_PORT: "4184",
-        DESK_LOCAL_DEMO_DIST_DIR: ".context/local-demo-test-next",
-        DESK_LOCAL_DEMO_SECRET: browserDemoSecret,
-        DESK_DEMO_CLOCK: browserDemoClock,
-        AI_GATEWAY_API_KEY: "browser-test-fixture",
-        AI_GATEWAY_MODEL: "test-hours-model",
-        AI_GATEWAY_BASE_URL: fixture + "/v1",
-      },
-    },
+    loopbackServer("Local demo", localDemoOrigin, "available", ".context/local-demo-test-next"),
+    loopbackServer("Unavailable demo", unavailableDemoOrigin, "unavailable", ".context/unavailable-demo-4182"),
   ],
   use: { baseURL: localDemoOrigin },
   projects: [
