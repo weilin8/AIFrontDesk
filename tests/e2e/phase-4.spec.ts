@@ -163,7 +163,7 @@ async function withUnavailableServer(port: number, exercise: (origin: string) =>
       DESK_STAFF_AVAILABILITY: "unavailable",
       DESK_LOCAL_DEMO_SECRET: browserDemoSecret,
       DESK_LOCAL_DEMO_PORT: String(port),
-      DESK_LOCAL_DEMO_DIST_DIR: `.context/unavailable-demo-${String(port)}`,
+      DESK_LOCAL_DEMO_DIST_DIR: `.context/local-demo-test-next/restart-${String(port)}`,
       DESK_DEMO_CLOCK: browserDemoClock,
     },
     stdio: "ignore",
