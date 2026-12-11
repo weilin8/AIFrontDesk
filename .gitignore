@@ -7,3 +7,4 @@
 /test-results/
 /eval-results/
 /.env*
+/.context/local-demo-test-next/
