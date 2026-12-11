@@ -5,7 +5,7 @@ import { demoSessionView } from "../../../../src/contracts/api.ts";
 import { opaqueId } from "../../../../src/contracts/sources.ts";
 import { profileDemo, profileHeader } from "../../../local-demo.ts";
 import { demoProfile } from "../../../../src/contracts/demo-profile.ts";
-import { handle, json, problem, readInput, signedSession } from "../../desk-http.ts";
+import { handle, json, problem, readInput } from "../../desk-http.ts";
 import { db } from "../../desk-runtime.ts";
 
 const browserCookie = "desk_demo_browser";
@@ -31,28 +31,29 @@ async function chooseProfile(request: NextRequest, secret: string, role: "parent
   return { browser, token: credentials[role] };
 }
 
-function profileRequest(request: NextRequest) {
-  const demo = profileDemo(request.headers.get("host") ?? "");
+async function profileRequest(request: NextRequest) {
   const role = demoProfile(request.headers.get(profileHeader));
-  return demo && role ? { ...demo, role } : null;
+  if (!role) return problem(404, "not_found");
+  const demo = await profileDemo(request.headers.get("host") ?? request.nextUrl.host);
+  return demo ? { ...demo, role } : problem(503, "unavailable");
 }
 
 export async function GET(request: NextRequest) {
   return handle(async () => {
-    const profile = profileRequest(request);
-    if (!profile) return problem(404, "not_found");
+    const profile = await profileRequest(request);
+    if (profile instanceof Response) return profile;
     const browser = opaqueId.safeParse(request.cookies.get(browserCookie)?.value).data;
     const token = request.cookies.get(`desk_session_${profile.role}`)?.value;
     if (!browser || token !== credential(profile.secret, browser, profile.role)) return problem(401, "unauthorized");
-    const session = await signedSession(request);
-    return session ? json({ role: session.role }) : problem(401, "unauthorized");
+    const session = await resolveSession(db().pool, token);
+    return session?.role === profile.role ? json({ role: session.role }) : problem(401, "unauthorized");
   });
 }
 
 export async function POST(request: NextRequest) {
   return handle(async () => {
-    const profile = profileRequest(request);
-    if (!profile) return problem(404, "not_found");
+    const profile = await profileRequest(request);
+    if (profile instanceof Response) return profile;
     if (request.headers.get("origin") !== profile.origin) return problem(401, "unauthorized");
     const input = await readInput(request, demoSessionView);
     if (!input || input.role !== profile.role) return problem(400, "invalid_input");

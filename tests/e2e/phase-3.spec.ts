@@ -2,14 +2,8 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import pg from "pg";
 import { conversationResponse } from "../../src/contracts/api.ts";
 import { reviewReplayResponse, traceResponse } from "../../src/contracts/operator.ts";
-import { provisionWorkspace, resolveSession } from "../../src/adapters/demo-workspaces.ts";
+import { browserDemoClock, browserSession, profileApi, signIn } from "../support/browser-profiles.ts";
 import { addUpcomingTour, publishBrowserEvidence } from "../support/phase-three-evidence.ts";
-
-async function signIn(page: Page, code: string) {
-  await page.goto("/");
-  await page.getByLabel("Demo access code").fill(code);
-  await page.getByRole("button", { name: "Open workspace" }).click();
-}
 
 async function ask(page: Page, question: string) {
   const sent = page.waitForResponse(response => response.url().endsWith("/api/chat"));
@@ -25,22 +19,20 @@ async function withWorkspace(browser: Browser, exercise: (parent: Page, staff: (
   if (!url) throw new Error("Phase 3 browser tests require TEST_DATABASE_URL");
   const pool = new pg.Pool({ connectionString: url });
   const parentContext = await browser.newContext();
-  const staffContext = await browser.newContext();
   try {
-    const codes = await provisionWorkspace(pool);
-    const session = await resolveSession(pool, codes.parent);
-    if (!session) throw new Error("Missing synthetic parent session");
-    await publishBrowserEvidence(pool, session);
-    const tour = await addUpcomingTour(pool, session);
     const parent = await parentContext.newPage();
-    await signIn(parent, codes.parent);
+    await signIn(parent, "parent");
+    const session = await browserSession(pool, parent, "parent");
+    const demoTime = Date.parse(browserDemoClock);
+    await publishBrowserEvidence(pool, session, demoTime);
+    const tour = await addUpcomingTour(pool, session, demoTime);
     await exercise(parent, async () => {
-      const staff = await staffContext.newPage();
-      await signIn(staff, codes.staff);
+      const staff = await parentContext.newPage();
+      await signIn(staff, "staff");
       return staff;
     }, tour.day);
   } finally {
-    await Promise.all([pool.end(), parentContext.close(), staffContext.close()]);
+    await Promise.all([pool.end(), parentContext.close()]);
   }
 }
 
@@ -52,7 +44,7 @@ test("grounded backup lunch, calendar and tuition answers cite evidence and clar
     await expect(parent.getByText("Source details")).toHaveCount(0);
     const staff = await openStaff();
     await expect(staff.getByRole("heading", { name: "Needs attention" })).toBeVisible();
-    const traces = traceResponse.array().parse(await (await staff.request.get("/api/traces")).json());
+    const traces = traceResponse.array().parse(await (await staff.request.get(profileApi(staff, "/api/traces"))).json());
     expect(traces[0]?.response.sources).toEqual(expect.arrayContaining([
       expect.objectContaining({ title: "Little Oaks backup lunch plan", version: 3 }),
       expect.objectContaining({ title: "Fixture daily menu" }),
@@ -110,19 +102,19 @@ test("a confirmed simulated tour is booked exactly once and stays durable", asyn
     if (original?.outcome !== "confirmation_required") throw new Error("Expected a tour offer");
     const staff = await openStaff();
     await expect(staff.getByRole("heading", { name: "Needs attention" })).toBeVisible();
-    const before = await parent.request.get(`/api/conversations/${first.conversationId}`);
-    const replay = await staff.request.post(`/api/reviews/${original.pendingActionId}/replay`, { data: {} });
+    const before = await parent.request.get(profileApi(parent, `/api/conversations/${first.conversationId}`));
+    const replay = await staff.request.post(profileApi(staff, `/api/reviews/${original.pendingActionId}/replay`), { data: {} });
     expect(replay.status()).toBe(200);
     expect(reviewReplayResponse.parse(await replay.json())).toMatchObject({
       original: { outcome: "confirmation_required" },
       replay: { outcome: "failed", reasonCode: "replay_read_only" },
     });
-    expect(await (await parent.request.get(`/api/conversations/${first.conversationId}`)).json()).toEqual(await before.json());
+    expect(await (await parent.request.get(profileApi(parent, `/api/conversations/${first.conversationId}`))).json()).toEqual(await before.json());
     await staff.locator(".desk-activity > summary").click();
     await expect(staff.getByText("Pending reviews: 0")).toBeVisible();
     await ask(parent, `How about ${tourDate}?`);
     await expect(parent.getByText("A newer tour offer replaced this time.")).toBeVisible();
-    const stale = await parent.request.post(`/api/approvals/${original.pendingActionId}/decision`, { data: { decision: "confirm" } });
+    const stale = await parent.request.post(profileApi(parent, `/api/approvals/${original.pendingActionId}/decision`), { data: { decision: "confirm" } });
     expect(stale.status()).toBe(404);
     await expect(parent.getByText("Waiting for your confirmation")).toBeVisible();
     await parent.getByRole("button", { name: "Confirm simulated tour" }).click();
@@ -150,7 +142,7 @@ test("staff publish the sibling discount and verify a read-only replay before re
     await expect(parent.getByRole("button", { name: /Ask the office|Leave a message/ })).toBeVisible();
     const staff = await openStaff();
     await expect(staff.getByRole("heading", { name: "Needs attention" })).toBeVisible();
-    const original = traceResponse.array().parse(await (await staff.request.get("/api/traces")).json());
+    const original = traceResponse.array().parse(await (await staff.request.get(profileApi(staff, "/api/traces"))).json());
     await staff.getByText(/Discounts not found · Pending/).click();
     await staff.getByRole("button", { name: "Edit sibling discount policy" }).click();
     await expect(staff.getByText("No sibling discount policy is published.")).toBeVisible();
@@ -163,7 +155,7 @@ test("staff publish the sibling discount and verify a read-only replay before re
     await staff.getByRole("button", { name: "Run read-only replay" }).click();
     await expect(staff.getByText(/Before:/)).toBeVisible();
     await expect(staff.getByText("After: Little Oaks offers a fictional 10% sibling discount.", { exact: true })).toBeVisible();
-    expect(traceResponse.array().parse(await (await staff.request.get("/api/traces")).json())).toEqual(original);
+    expect(traceResponse.array().parse(await (await staff.request.get(profileApi(staff, "/api/traces"))).json())).toEqual(original);
     const resolved = staff.waitForResponse(response => response.url().endsWith("/disposition"));
     await staff.getByRole("button", { name: "Verify replay and resolve" }).click();
     expect((await resolved).status()).toBe(200);

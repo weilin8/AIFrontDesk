@@ -1,12 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import pg from "pg";
-import { provisionWorkspace } from "../../src/adapters/demo-workspaces.ts";
-
-async function signIn(page: Page, code: string) {
-  await page.goto("/");
-  await page.getByLabel("Demo access code").fill(code);
-  await page.getByRole("button", { name: "Open workspace" }).click();
-}
+import { profileApi, signIn } from "../support/browser-profiles.ts";
 
 async function choose(page: Page, group: string, record: RegExp) {
   await page.getByLabel("Category").selectOption(group);
@@ -58,24 +51,20 @@ async function updateOperational(page: Page) {
   await publish(page, 2);
 }
 
-test("staff browse, edit and publish every operational record type and retain handbook history", async ({ page, browser }) => {
-  const url = process.env.TEST_DATABASE_URL;
-  if (!url) throw new Error("Phase 5 browser tests require TEST_DATABASE_URL");
-  const pool = new pg.Pool({ connectionString: url });
-  const parent = await browser.newPage();
+test("staff browse, edit and publish every operational record type and retain handbook history", async ({ page }) => {
+  const parent = await page.context().newPage();
   try {
-    const workspace = await provisionWorkspace(pool);
-    await signIn(page, workspace.staff);
+    await signIn(page, "staff");
     await page.getByRole("button", { name: "Knowledge", exact: true }).click();
     await updateHandbook(page);
     await updateOperational(page);
-    await signIn(parent, workspace.parent);
+    await signIn(parent, "parent");
     await expect(parent.getByRole("heading", { name: "Little Oaks office" })).toBeVisible();
-    expect((await parent.request.get("/api/knowledge")).status()).toBe(401);
+    expect((await parent.request.get(profileApi(parent, "/api/knowledge"))).status()).toBe(401);
     await parent.getByLabel("Your question").fill("How much is infant tuition on 2027-11-10?");
     await parent.getByRole("button", { name: "Send" }).click();
     await expect(parent.getByText("Published infant tuition is $1,900.25 per month.")).toBeVisible();
   } finally {
-    await Promise.all([pool.end(), parent.close()]);
+    await parent.close();
   }
 });

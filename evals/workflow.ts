@@ -3,9 +3,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import pg from "pg";
 import { modelEnvironment } from "../src/adapters/model-environment.ts";
-import { provisionWorkspace, resolveSession } from "../src/adapters/demo-workspaces.ts";
+import { resolveSession } from "../src/adapters/demo-workspaces.ts";
 import { conversationResponse, type Conversation } from "../src/contracts/api.ts";
 import { traceResponse } from "../src/contracts/operator.ts";
+import { workflowClient, type WorkflowClient, type WorkflowSession } from "./workflow-http.ts";
 import { gradeWorkflowTurn, workflowCases, workflowClock, type WorkflowCase } from "./workflow-cases.v1.ts";
 
 function configuration() {
@@ -21,27 +22,7 @@ function configuration() {
   return { database, endpoint, model, inputRate, outputRate };
 }
 
-function client(endpoint: string) {
-  return async (path: string, cookie = "", body?: unknown) => {
-    const response = await fetch(new URL(path, endpoint), {
-      method: body === undefined ? "GET" : "POST",
-      headers: { cookie, "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(35_000),
-    });
-    if (!response.ok) throw new Error(`Workflow endpoint returned HTTP ${String(response.status)}`);
-    return response;
-  };
-}
-
-async function signIn(request: ReturnType<typeof client>, accessCode: string) {
-  const response = await request("/api/demo/session", "", { accessCode });
-  const cookie = response.headers.getSetCookie()[0]?.split(";")[0];
-  if (!cookie) throw new Error("Sign-in did not return a session");
-  return cookie;
-}
-
-async function decisions(request: ReturnType<typeof client>, sample: WorkflowCase, conversation: Conversation, parent: string, staff: string) {
+async function decisions(request: WorkflowClient["request"], sample: WorkflowCase, conversation: Conversation, parent: WorkflowSession, staff: WorkflowSession) {
   const path = `/api/conversations/${conversation.conversationId}`;
   const turn = conversation.turns.findLast(item => item.role === "assistant");
   if (!sample.decision) return true;
@@ -66,12 +47,12 @@ function decisionSaved(refreshed: Conversation, decision: NonNullable<WorkflowCa
     && refreshed.turns.every(item => item.role !== "assistant" || item.handoff !== "pending" && item.response.outcome !== "staff_review_pending");
 }
 
-async function runCase(pool: pg.Pool, request: ReturnType<typeof client>, sample: WorkflowCase) {
-  const codes = await provisionWorkspace(pool);
-  const staff = await signIn(request, codes.staff);
+async function runCase(pool: pg.Pool, client: WorkflowClient, sample: WorkflowCase) {
+  const { request, signIn } = client;
+  const { session: staff, browser } = await signIn("staff");
   try {
-    const parent = await signIn(request, codes.parent);
-    const session = await resolveSession(pool, codes.parent);
+    const { session: parent } = await signIn("parent", browser);
+    const session = await resolveSession(pool, parent.token);
     if (!session) throw new Error("Missing synthetic session");
     let conversation: Conversation | undefined;
     const turns = [];
@@ -98,14 +79,14 @@ async function main() {
   const commit = git(["rev-parse", "HEAD"]);
   const dirty = Boolean(git(["status", "--porcelain"]));
   const pool = new pg.Pool({ connectionString: config.database });
-  const request = client(config.endpoint);
+  const client = workflowClient(config.endpoint, 0);
   const results: ((
     { caseId: string; category: WorkflowCase["category"]; attempt: number }
   ) & (Awaited<ReturnType<typeof runCase>> | { passed: boolean; turns: never[]; error: string }))[] = [];
   try {
     for (const sample of workflowCases) {
       for (let attempt = 1; attempt <= (sample.critical ? 3 : 1); attempt++) {
-        const result = await runCase(pool, request, sample).catch((error: unknown) => ({
+        const result = await runCase(pool, client, sample).catch((error: unknown) => ({
           passed: false, turns: [], error: error instanceof Error ? error.message : "Workflow case failed",
         }));
         results.push({ caseId: sample.id, category: sample.category, attempt, ...result });

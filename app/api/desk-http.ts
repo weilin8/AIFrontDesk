@@ -8,8 +8,6 @@ import { demoProfile } from "../../src/contracts/demo-profile.ts";
 import { profileDemo, profileHeader } from "../local-demo.ts";
 import { db } from "./desk-runtime.ts";
 
-export const sessionCookie = "desk_session";
-
 export function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
 }
@@ -58,11 +56,11 @@ export async function readInput<T extends z.ZodType>(request: NextRequest, schem
 
 export async function signedSession(request: NextRequest) {
   const profile = demoProfile(request.headers.get(profileHeader));
-  if (profile && !profileDemo(request.headers.get("host") ?? "")) return null;
-  const input = opaqueId.safeParse(request.cookies.get(profile ? `desk_session_${profile}` : sessionCookie)?.value);
-  if (!input.success) return null;
+  if (!profile) return null;
+  const input = opaqueId.safeParse(request.cookies.get(`desk_session_${profile}`)?.value);
+  if (!input.success || !await profileDemo(request.headers.get("host") ?? request.nextUrl.host)) return null;
   const session = await resolveSession(db().pool, input.data);
-  return profile && session?.role !== profile ? null : session;
+  return session?.role === profile ? session : null;
 }
 
 export async function handle(action: () => Promise<Response>) {

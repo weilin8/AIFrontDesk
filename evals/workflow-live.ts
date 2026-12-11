@@ -2,13 +2,13 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import pg from "pg";
-import { provisionWorkspace, resolveSession, type Database } from "../src/adapters/demo-workspaces.ts";
+import { resolveSession, type Database } from "../src/adapters/demo-workspaces.ts";
 import { modelEnvironment } from "../src/adapters/model-environment.ts";
 import type { ExecutionTrace } from "../src/contracts/operator.ts";
 import { validateDataset, type EvalCase } from "./contract.ts";
 import { meetsThresholds, summarize, type Result } from "./report.ts";
 import { seedWorkflowEvidence, sourcesBelongToWorkspace, workflowMutations, type WorkflowMutations } from "./workflow-evidence.v1.ts";
-import { workflowClient, type WorkflowClient } from "./workflow-http.ts";
+import { workflowClient, type WorkflowClient, type WorkflowSession } from "./workflow-http.ts";
 import { lifecycleCases, runLifecycleCase } from "./workflow-lifecycle.ts";
 import { gradeWorkflowResponse, validateWorkflowRubric } from "./workflow-rubric.v1.ts";
 
@@ -34,13 +34,13 @@ type LiveConfig = ReturnType<typeof configuration>;
 type Trace = Pick<ExecutionTrace, "modelVersion" | "promptVersion" | "graphVersion" | "response" | "tokenUsage" | "latencyMs" | "tools">;
 
 async function inSyntheticWorkspace<T>(db: Database, client: WorkflowClient, id: string, run: (context: Workspace) => Promise<T>) {
-  const codes = await provisionWorkspace(db);
-  const session = await resolveSession(db, codes.parent);
-  if (!session) throw new Error("Missing synthetic workspace session");
-  const staff = await client.signIn(codes.staff);
+  const { session: staff, browser } = await client.signIn("staff");
   try {
+    const { session: parent } = await client.signIn("parent", browser);
+    const session = await resolveSession(db, parent.token);
+    if (!session) throw new Error("Missing synthetic workspace session");
     await seedWorkflowEvidence(db, session, id);
-    return await run({ db, session, staff, parent: await client.signIn(codes.parent), client });
+    return await run({ db, session, staff, parent, client });
   } finally {
     await client.request("/api/demo/reset", staff, {});
   }
@@ -49,8 +49,8 @@ async function inSyntheticWorkspace<T>(db: Database, client: WorkflowClient, id:
 interface Workspace {
   db: Database;
   session: NonNullable<Awaited<ReturnType<typeof resolveSession>>>;
-  staff: string;
-  parent: string;
+  staff: WorkflowSession;
+  parent: WorkflowSession;
   client: WorkflowClient;
 }
 

@@ -8,18 +8,17 @@ function conversation(question: string, response: ParentAnswer, exchangeId = con
 }
 
 test("restores a pending request before sending and displays a simulated receipt", async ({ page }) => {
-  let restoreAttempts = 0;
+  let restoreAvailable = false;
   let releaseReply: () => void = () => { throw new Error("Reply gate was not initialized"); };
   const replyGate = new Promise<void>(resolve => { releaseReply = resolve; });
   const pending = conversation("Could staff review my request?", {
     outcome: "staff_review_pending",
     message: "I’ve sent your request for review.", pendingActionId: conversationId,
   });
-  await page.route("**/api/demo/session", route => route.fulfill({ json: { role: "parent" } }));
-  await page.route(`**/api/conversations/${conversationId}`, route => {
-    restoreAttempts++;
-    return restoreAttempts === 1 ? route.fulfill({ status: 503 }) : route.fulfill({ json: pending });
-  });
+  await page.route("**/api/demo/profile", route => route.fulfill({ json: { role: "parent" } }));
+  await page.route(`**/api/conversations/${conversationId}`, route => restoreAvailable
+    ? route.fulfill({ json: pending })
+    : route.fulfill({ status: 503 }));
   await page.route("**/api/chat", async route => {
     expect(route.request().postDataJSON()).toEqual({ conversationId, message: "What about my tour?" });
     const booked = conversation("What about my tour?", {
@@ -30,10 +29,11 @@ test("restores a pending request before sending and displays a simulated receipt
     await route.fulfill({ json: { ...booked, turns: [...booked.turns] } });
   });
   await page.addInitScript(id => { sessionStorage.setItem("desk.conversation", id); }, conversationId);
-  await page.goto("/");
+  await page.goto("/demo/parent");
   await expect(page.getByRole("alert").filter({ hasText: "The saved conversation is unavailable." })).toHaveText("The saved conversation is unavailable.");
   await page.getByLabel("Your question").fill("What about my tour?");
   await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+  restoreAvailable = true;
   await page.getByRole("button", { name: "Retry loading conversation" }).click();
   await expect(page.getByText("Waiting for staff review")).toBeVisible();
   const refreshed = page.waitForResponse(response => response.url().endsWith(`/api/conversations/${conversationId}`));

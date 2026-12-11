@@ -1,14 +1,8 @@
-import { readToolData, readToolInput, toolResult } from "../contracts/tools.ts";
 import type { SourceRef } from "../contracts/sources.ts";
-import type { DemoSession } from "../domain/demo-session.ts";
 
 export interface HoursPolicy {
   body: string;
   source: SourceRef;
-}
-
-export interface HoursPolicyReader {
-  read(session: DemoSession, onDate: string): Promise<HoursPolicy | null>;
 }
 
 export function regularHours(body: string) {
@@ -19,11 +13,7 @@ export function regularHours(body: string) {
   return { opens, closes };
 }
 
-const hoursResult = toolResult(readToolData.policySearch);
-
-export async function searchHours(reader: HoursPolicyReader, session: DemoSession, onDate: string, observedAt: string) {
-  const input = readToolInput.policySearch.parse({ topic: "hours", onDate });
-  const policy = await reader.read(session, input.onDate);
-  if (!policy) return hoursResult.parse({ status: "not_found", sources: [], observedAt });
-  return hoursResult.parse({ status: "ok", data: [{ body: policy.body }], sources: [policy.source], observedAt });
+export function clockText(time: string) {
+  const hour = Number(time.slice(0, 2));
+  return `${String(hour % 12 || 12)}:${time.slice(3)} ${hour < 12 ? "a.m." : "p.m."}`;
 }
