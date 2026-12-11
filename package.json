@@ -21,8 +21,10 @@
     "scan": "node scripts/scan-secrets.mjs && npm audit --omit=dev --audit-level=high",
     "eval:smoke": "node evals/live.ts --smoke",
     "eval:live": "node evals/live.ts",
-    "preverify": "node scripts/check-node.mjs",
-    "verify": "python3 scripts/check_governance.py && npm run lint && npm run typecheck && npm run architecture && npm run test:gates && npm run test:unit && npm run test:integration && npm run build && npm run test:e2e && npm run scan"
+    "verify": "npm run verify:ci && npm run test:e2e",
+    "verify:ci": "python3 scripts/check_governance.py && npm run lint && npm run typecheck && npm run architecture && npm run test:gates && npm run test:unit && npm run test:integration && npm run build && npm run scan",
+    "preverify:ci": "node scripts/check-node.mjs",
+    "test:preview": "playwright test --config playwright.preview.config.ts"
   },
   "dependencies": {
     "@langchain/core": "1.5.3",

@@ -10,7 +10,7 @@ SOLID translates into dependency inversion (inject model, clock, data ports, aut
 
 ## Merge gates
 
-All required checks run on PRs and protected main. No merges if a required check is absent, skipped, or fails. Human approval for changes to check scripts, workflow, thresholds, allowlist, ADR status or safety logic. Protect these via CODEOWNERS and branch rules when repository exists; agent must not bypass. `npm run verify` is the single local deterministic entry point once Phase 0 finishes. Exact package versions and rules committed to lockfile.
+Required merge checks run on PRs and protected main. ADR-0012 defines separate Preview smoke checks and optional full browser verification. No merges if a required check is absent, skipped, or fails. Human approval for changes to check scripts, workflow, thresholds, allowlist, ADR status or safety logic. Protect these via CODEOWNERS and branch rules when repository exists; agent must not bypass. `npm run verify:ci` runs the required deterministic merge checks. `npm run verify` also runs the full local browser suite. Exact package versions and rules committed to lockfile.
 
 | ID | Gate | Enforcement / proposed threshold | When |
 |---|---|---|---|
@@ -22,7 +22,7 @@ All required checks run on PRs and protected main. No merges if a required check
 | Q-06 | Complexity | ESLint cyclomatic complexity <=10, max function body 60 nonblank/noncomment lines; human-approved narrow exceptions if necessary; don't game metrics | Every PR |
 | Q-07 | Unit coverage | Vitest >=80% branch and line coverage for handwritten server/domain modules; >=90% branch coverage for safety/authorization/action guards; no arbitrary exclusions; critical invariant cases mandatory regardless of coverage | Every PR |
 | Q-08 | Integration contracts | Real test Postgres + fake model, adapter contract suites, version/effective-date queries, conflicting sources, transaction races, scoped access, durable checkpoint/resume across process restart | Every PR |
-| Q-09 | End-to-end | Playwright mobile and desktop golden journeys; pending/rejected/edit approvals, no duplicate booking, replay read-only, feedback and policy version change | Every PR |
+| Q-09 | End-to-end | Public picker and weekday-hours chat, then Parent-to-Staff handoff and separate-browser isolation. The full desktop and mobile Playwright suite is available through manual CI dispatch or locally. | Two live smoke tests after synthetic Preview deployment |
 | Q-10 | Critical safety | All deterministic cases pass; zero prohibited writes/unsafe disclosure, emergency bypass, unauthorized resume, cross-workspace accesses, fabricated receipts | Every PR |
 | Q-11 | Secrets/dependency safety | Secret scan on changes and history as appropriate, runtime dependency audit blocks high/critical findings unless documented time-limited human exception; no real personal data or live Brightwheel credentials | Every PR |
 | Q-12 | Live agent eval | Versioned fixture suite and actual model invocation (not stub); all critical cases pass, >=95% factual accuracy and unsupported handling, >=80% eligible containment. Report denominators, prompt/model versions, per-category results, cost, latency. Critical cases repeated 3x, any failure blocks release. | Required before hosted release and agent-affecting merges; no API key = not run, not pass |

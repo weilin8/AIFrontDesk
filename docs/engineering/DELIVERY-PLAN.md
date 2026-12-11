@@ -4,7 +4,7 @@ Implementation baseline `4cb2c4e` · December 10, 2026
 
 ## Scope and decision record
 
-The [PRD](../PRD.md) defines P-01–P-07, O-01–O-04, O-07 and E-01–E-03 for the demo. O-05 and O-06 remain optional. [ADR-0001 through ADR-0007 and ADR-0011](../adr/README.md) govern the implementation. ADR-0011 supersedes ADR-0010 for demo profiles. No unresolved PRD/ADR conflict was identified.
+The [PRD](../PRD.md) defines P-01–P-07, O-01–O-04, O-07 and E-01–E-03 for the demo. O-05 and O-06 remain optional. [ADR-0001 through ADR-0007, ADR-0011 and ADR-0012](../adr/README.md) govern the implementation. ADR-0011 supersedes ADR-0010 for demo profiles. No unresolved PRD/ADR conflict was identified.
 
 ## Implementation baseline
 
@@ -26,7 +26,7 @@ The [PRD](../PRD.md) defines P-01–P-07, O-01–O-04, O-07 and E-01–E-03 for 
 
 **Owned paths and interfaces** `evals/`, fixtures, CI evaluation wiring, deployment and walkthrough docs, and cross-phase E2E suites. Human approval governs deployment and any gate changes.
 
-**Exit evidence** Full `npm run verify`, passing Q-12 report on the exact release SHA, a verified hosted URL, reproducible synthetic walkthrough, and documented preview runtime and restart evidence. An incomplete earlier phase gate stays open until evidence is recorded.
+**Exit evidence** Passing `npm run verify:ci` and the two live Preview smoke tests, passing Q-12 report on the exact release SHA, a verified hosted URL, reproducible synthetic walkthrough, and documented preview runtime and restart evidence. An incomplete earlier phase gate stays open until evidence is recorded.
 
 ## Handoff and evaluation baseline
 
